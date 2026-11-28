@@ -234,6 +234,6 @@ export function requiresBrowserOriginCheck(request: Request) {
 
   const path = new URL(request.url).pathname;
   // Native Orca routes accept only an explicitly scoped bearer credential.
-  if ((request.method === "POST" && ["/api/orca/restore/library", "/api/orca/restore/profile", "/api/orca/restore/pair", "/api/orca/restore/disconnect", "/api/orca/device/upload-connection"].includes(path)) || path === "/api/orca/capture" || path === "/api/orca/capture/context" || (path === "/api/orca/library" && request.method === "POST")) return false;
+  if ((request.method === "POST" && ["/api/orca/restore/library", "/api/orca/restore/profile", "/api/orca/restore/backup", "/api/orca/restore/pair", "/api/orca/restore/disconnect", "/api/orca/device/upload-connection"].includes(path)) || path === "/api/orca/capture" || path === "/api/orca/capture/context" || (path === "/api/orca/library" && request.method === "POST")) return false;
   return !path.startsWith("/api/sync/") && !path.startsWith("/api/internal/storage/");
 }

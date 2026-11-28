@@ -27,6 +27,8 @@ def prepare(root):
                 "show_home_page": "false", "show_daily_tips": "false",
                 "show_hints": "false", "enable_ota": "false",
                 "preset_bundle_auto_update": "false", "stealth_mode": "true",
+                # Use the empty disposable directory for Orca Cloud's token store.
+                "use_encrypted_token_file": "true",
                 "associate_3mf": "false", "associate_stl": "false",
                 "associate_step": "false", "associate_gcode": "false"},
         "presets": {"machine": "Klippee Spike Printer", "filaments": "1"},

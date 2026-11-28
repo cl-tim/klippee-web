@@ -20,6 +20,13 @@ def planned_files(snapshot, bundle_id="test"):
 class Preset:
     def __init__(self, name, config, file="", dirty=False):
         self.name, self.config, self.file, self.is_dirty = name, config, file, dirty
+        self.is_system = name.startswith("Base ")
+
+    def is_user(self):
+        return not self.is_system
+
+    def is_from_bundle(self):
+        return False
 
     def config_keys(self):
         return list(self.config)

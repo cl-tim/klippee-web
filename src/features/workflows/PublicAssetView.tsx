@@ -136,7 +136,7 @@ export function PublicAssetView() {
           >
             {nativeProfile ? "Download profile for OrcaSlicer" : "Download preset JSON"}
           </WorkflowButton>
-          {nativeProfile ? <FieldHelp label="Download profile for OrcaSlicer">Download this profile, then open the JSON file under Restore from Klippee in the OrcaSlicer plugin (1.3.0 or later). It includes the full inheritance chain and restores separate copies.</FieldHelp> : null}
+          {nativeProfile ? <FieldHelp label="Download profile for OrcaSlicer">In Orca’s Klippee tab, open Restore presets and choose the JSON file. Review the local preset it will replace or create.</FieldHelp> : null}
         </Group>
 
         <Accordion order={2} variant="separated" radius="md">

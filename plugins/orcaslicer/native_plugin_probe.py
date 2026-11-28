@@ -30,7 +30,7 @@ class NativeCaptureProbe(orca.script.ScriptPluginCapabilityBase):
                     self.results.put({"command": command, "data": {"printerName": "Disposable QIDI test"}})
 
             page = Probe()
-            assert "Review setup" in page.get_ui()
+            assert "Back up to Klippee" in page.get_ui()
             page.on_message({"command": "review", "code": "http://127.0.0.1/#klorca_" + "x" * 43})
             page.on_message({"command": "poll"})
             review = page.messages[-1]

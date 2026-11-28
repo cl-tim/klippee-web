@@ -119,7 +119,8 @@ async function exportLibraryForOwner(request: Request, env: Env, userId: string,
   if (expectedImport && summary.id !== expectedImport) return json({ error: "Your library changed. Reload the library in Orca and choose the profile again." }, { status: 409 });
   if (individual) {
     const id = new URL(request.url).searchParams.get("profileId");
-    if (!id || !summary.profiles.some((profile) => profile.id === id)) return json({ error: "Library profile not found" }, { status: 404 });
+    const profile = summary.profiles.find((item) => item.id === id);
+    if (!id || !profile) return json({ error: "Library profile not found" }, { status: 404 });
     const all = Object.fromEntries(rows[1].map(node => [node.node_id, JSON.parse(node.node_json)]));
     const nodes: typeof all = {};
     let cursor: string | null = id;
@@ -127,6 +128,7 @@ async function exportLibraryForOwner(request: Request, env: Env, userId: string,
       if (!all[cursor] || nodes[cursor]) return json({ error: "Profile inheritance is incomplete. Import your library again." }, { status: 409 });
       nodes[cursor] = all[cursor]; cursor = all[cursor].parent;
     }
+    nodes[id].user ??= profile.custom;
     const snapshot = { format: "klippee-orca-profile/v1", nodes, selections: [{ node: id, slot: null, dirty: false, effective: { ...nodes[id].saved }, changes: {} }] };
     const filename = nodes[id].name.replace(/[^a-zA-Z0-9._-]+/g, "-").slice(0, 80) || "profile";
     return json({ snapshot }, { headers: { "content-disposition": `attachment; filename="klippee-orca-${filename}.json"` } });
@@ -159,4 +161,15 @@ export async function fetchOrcaProfile(request: Request, env: Env) {
   if (!isRecord(body.value) || typeof body.value.profileId !== "string" || typeof body.value.importId !== "string" || !body.value.importId) return json({ error: "Choose a library profile" }, { status: 400 });
   const url = new URL(request.url); url.searchParams.set("profileId", body.value.profileId);
   return exportLibraryForOwner(new Request(url, { headers: request.headers }), env, grant.user_id, true, body.value.importId);
+}
+
+export async function fetchOrcaBackup(request: Request, env: Env) {
+  const grant = await restoreAccess(request, env);
+  if (!grant) return json({ error: "This Orca connection expired or was disconnected. Connect again in Klippee." }, { status: 401 });
+  const body = await readJsonBody(request, 4096);
+  if (!body.ok) return body.response;
+  if (!isRecord(body.value) || typeof body.value.importId !== "string" || !body.value.importId) {
+    return json({ error: "Load the library backup in Orca first" }, { status: 400 });
+  }
+  return exportLibraryForOwner(request, env, grant.user_id, false, body.value.importId);
 }

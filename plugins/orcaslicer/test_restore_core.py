@@ -4,10 +4,72 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from capture_core import capture
-from restore_core import validate_restore, restore_setup, restore_user_directory, plan_import, comparison_keys
+from klippee_plugin import validate_restore_document
+from restore_core import validate_restore, restore_setup, restore_user_directory, plan_import, comparison_keys, plan_local_restore, apply_local_restore, write_preset_file
 from test_preset_spike import fixture, Preset
+
+
+class LocalRecoveryTests(unittest.TestCase):
+    def recovery_fixture(self, folder):
+        root = Path(folder)
+        user = root / "user/default"
+        storage = root / "orca_plugins/plugin_data/klippee"
+        storage.mkdir(parents=True)
+        for kind in ("machine", "process", "filament"):
+            (user / kind).mkdir(parents=True)
+        bundle = fixture()
+        for collection in (bundle.printers, bundle.prints, bundle.filaments):
+            for preset in collection.presets.values():
+                preset.is_default, preset.is_visible = False, False
+        bundle.printers.presets["Base Printer"].is_visible = True
+        snapshot = validate_restore_document(capture(bundle, library=True))
+        printer = user / "machine/Printer.json"
+        printer.write_text(json.dumps({"name": "Printer", "value": "new local edit", "print_host": "local", "type": "machine"}))
+        bundle.printers.selected.file = str(printer)
+        bundle.printers.edited.is_dirty = bundle.prints.edited.is_dirty = bundle.filaments.edited.is_dirty = False
+        del bundle.filaments.presets["Second Filament"]
+        unrelated = user / "process/local-only.json"
+        unrelated.write_text('{"name":"local-only"}')
+        return user, storage, bundle, snapshot, printer, unrelated
+
+    def test_library_replaces_matches_creates_missing_and_keeps_originals_in_rollback(self):
+        with TemporaryDirectory() as folder:
+            user, storage, bundle, snapshot, printer, unrelated = self.recovery_fixture(folder)
+            plan = plan_local_restore(snapshot, bundle, storage, False)
+            targets = {change["name"]: change for change in plan["changes"]}
+            self.assertEqual(plan["ignored"], [{"kind": "machine", "name": "Base Printer"}])
+            self.assertIsNone(targets["Second Filament"]["old"])
+            self.assertEqual(json.loads(printer.read_bytes())["value"], "new local edit")
+            result = apply_local_restore(plan, storage)
+            self.assertEqual(json.loads(printer.read_bytes())["value"], "saved")
+            self.assertEqual(json.loads(printer.read_bytes())["print_host"], "local")
+            self.assertEqual(json.loads((user / "filament/Second Filament.json").read_bytes())["value"], "second")
+            self.assertEqual(unrelated.read_text(), '{"name":"local-only"}')
+            self.assertFalse((user / "_local").exists())
+            printer_entry = next(entry for entry in result["entries"] if entry["name"] == "Printer")
+            self.assertEqual((Path(result["rollback"]) / printer_entry["backup"]).read_bytes(), targets["Printer"]["old"])
+
+    def test_stale_review_and_failed_batch_cannot_partly_replace_presets(self):
+        with TemporaryDirectory() as folder:
+            user, storage, bundle, snapshot, printer, _ = self.recovery_fixture(folder)
+            plan = plan_local_restore(snapshot, bundle, storage, False)
+            printer.write_text('{"name":"Printer","value":"raced"}')
+            with self.assertRaisesRegex(ValueError, "changed after review"):
+                apply_local_restore(plan, storage)
+            old = printer.read_bytes()
+            plan = plan_local_restore(snapshot, bundle, storage, False)
+            def fail_on_process(path, content, create=False):
+                if path == user / "process/Process.json":
+                    raise OSError("fixture write failed")
+                write_preset_file(path, content, create)
+            with patch("restore_core.write_preset_file", side_effect=fail_on_process):
+                with self.assertRaisesRegex(ValueError, "previous local files"):
+                    apply_local_restore(plan, storage)
+            self.assertEqual(printer.read_bytes(), old)
+            self.assertFalse((storage / "local-restore.json").exists())
 
 
 class RestoreTests(unittest.TestCase):

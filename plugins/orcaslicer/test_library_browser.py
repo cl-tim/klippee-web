@@ -33,7 +33,8 @@ class LibraryBrowserTests(unittest.TestCase):
             nodes[at] = deepcopy(snapshot["nodes"][at]); at = nodes[at]["parent"]
         document = {"snapshot": {"format": "klippee-orca-profile/v1", "nodes": nodes, "selections": [{"node": "machine:Printer", "slot": None, "dirty": False, "effective": deepcopy(nodes["machine:Printer"]["saved"]), "changes": {}}]}}
         token = "klorca_" + "x" * 43
-        with TemporaryDirectory() as folder, patch.object(module.orca.host, "plugin", SimpleNamespace(storage=lambda: folder), create=True), patch.object(module, "send_request", side_effect=[{"connected": True}, self.listing(), document]) as transport, patch("sys.audit"):
+        with TemporaryDirectory() as folder, patch.object(module.orca.host, "plugin", SimpleNamespace(storage=lambda: Path(folder) / "orca_plugins/plugin_data/klippee"), create=True), patch.object(module, "send_request", side_effect=[{"connected": True}, self.listing(), document]) as transport, patch("sys.audit"):
+            module.orca.host.plugin.storage().mkdir(parents=True)
             page.on_message({"command": "browse_library", "code": "https://klippee.xyz/#" + token})
             self.drive(page)
             self.assertEqual(page.message["command"], "library_listed")
@@ -41,7 +42,7 @@ class LibraryBrowserTests(unittest.TestCase):
             page.on_message({"command": "review_library_profile", "profileId": "machine:Printer"})
             self.drive(page)
         self.assertEqual(page.message["command"], "restore_review")
-        self.assertTrue(page.message["profile"])
+        self.assertEqual(page.message["targets"], [{"kind": "machine", "name": "Printer", "replace": False, "flattened": False}])
         self.assertEqual(page.restore_preview["nodes"], nodes)
         self.assertEqual(capture(bundle), snapshot)
         requests = [call.args[0] for call in transport.call_args_list]
@@ -68,6 +69,23 @@ class LibraryBrowserTests(unittest.TestCase):
             page.on_message({"command": "browse_library", "code": "https://klippee.xyz/#klorca_" + "x" * 43})
             worker.assert_not_called()
         self.assertEqual(page.message["command"], "error")
+
+    def test_review_latest_backup_refreshes_the_revision_before_downloading(self):
+        module, page, bundle = bridge_module()
+        snapshot = capture(bundle)
+        backup = {"format": "klippee-orca-library/v1", "nodes": snapshot["nodes"], "current": snapshot,
+                  "profiles": [{"node": "machine:Printer", "custom": True}]}
+        latest = self.listing()
+        latest["library"]["id"] = "new-backup"
+        page.browse_connection = ("https://klippee.xyz", "klorcadevice_" + "s" * 43)
+        with TemporaryDirectory() as folder, patch.object(module.orca.host, "plugin", SimpleNamespace(storage=lambda: Path(folder) / "orca_plugins/plugin_data/klippee"), create=True), patch.object(module, "send_request", side_effect=[latest, backup]) as transport, patch("sys.audit"):
+            page.on_message({"command": "review_library_backup"})
+            self.drive(page)
+            self.assertFalse((Path(folder) / "user").exists())
+        self.assertEqual(page.message["command"], "restore_review")
+        requests = [call.args[0] for call in transport.call_args_list]
+        self.assertEqual([r.full_url.rsplit("/", 1)[-1] for r in requests], ["library", "backup"])
+        self.assertEqual(json.loads(requests[1].data), {"importId": "new-backup"})
 
     def test_connection_survives_a_new_plugin_instance_without_exposing_the_secret(self):
         module, page, _ = bridge_module()

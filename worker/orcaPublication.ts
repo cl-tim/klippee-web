@@ -28,6 +28,7 @@ export async function buildOrcaPublication(summary: OrcaLibrarySummary, all: Orc
     nodes[cursor] = sanitizePublicOrcaValue(all[cursor]) as OrcaCapture["nodes"][string];
     cursor = nodes[cursor].parent;
   }
+  nodes[profileId].user ??= profile.custom;
   const snapshot = { format: "klippee-orca-profile/v1", nodes,
     selections: [{ node: profileId, slot: null, dirty: false, effective: { ...nodes[profileId].saved }, changes: {} }] };
   const content = JSON.stringify({ snapshot }, null, 2), tags = orcaProfileTagLabels(orcaProfileTags(profile));

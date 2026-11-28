@@ -15,10 +15,10 @@ import secrets
 import uuid
 import sys
 
-from capture_core import capture, IDENTITY_KEYS, RUNTIME_ONLY, canonical_value
+from capture_core import capture
 from datetime import datetime, timezone
 
-from restore_core import PROFILE_FORMAT, PRIVATE_KEY, comparison_keys, validate_restore, restore_setup, plan_import, import_graph, saved_expectations, verify, verify_graph, prepare_restore, restore_steps, restore_user_directory
+from restore_core import PROFILE_FORMAT, LIBRARY_FORMAT, RESTORE_LIMIT, PRIVATE_KEY, validate_restore, validate_library_backup, plan_local_restore, apply_local_restore, check_local_restore
 
 MAX_BYTES = 512_000
 
@@ -154,13 +154,13 @@ def make_request(origin, token, path, payload):
         raise ValueError("Profile library is too large (maximum 8 MB)." if limit > MAX_BYTES else "Setup is too large (maximum 512 KB).")
     return Request(origin + path, data=body, method="POST", headers={
         "Authorization": "Bearer " + token, "Content-Type": "application/json", "Accept": "application/json",
-        "User-Agent": "Klippee-OrcaSlicer/1.6.0 (+https://klippee.xyz)",
+        "User-Agent": "Klippee-OrcaSlicer/1.7.1 (+https://klippee.xyz)",
     })
 
 
 def send_request(request, lease=None):
     lease = lease or RequestLease()
-    # No redirects or environment proxies: permission applies to this exact URL.
+    # Keep the request on the validated origin, with no redirects or proxies.
     class CancellableConnection:
         def connect(self):
             lease.check()
@@ -182,7 +182,8 @@ def send_request(request, lease=None):
     try:
         lease.check()
         with build_opener(NoRedirect(), ProxyHandler({}), HttpHandler(), HttpsHandler()).open(request, timeout=12) as response:
-            limit = 1_000_000 if request.full_url.endswith("/restore/library") else 600_000 if request.full_url.endswith("/restore/profile") else 65_536
+            limits = {"/restore/library": 1_000_000, "/restore/profile": 600_000, "/restore/backup": RESTORE_LIMIT}
+            limit = limits.get(urlsplit(request.full_url).path.removeprefix("/api/orca"), 65_536)
             raw = response.read(limit + 1)
             lease.check()
             if len(raw) > limit:
@@ -201,7 +202,9 @@ def send_request(request, lease=None):
             except (json.JSONDecodeError, UnicodeDecodeError):
                 pass
         raise ValueError("Klippee could not complete the request. Try again.") from None
-    except (URLError, TimeoutError, OSError):
+    except (URLError, OSError) as error:
+        if isinstance(error, PermissionError) or isinstance(getattr(error, "reason", None), PermissionError):
+            raise ValueError("Orca blocked network access. Review Klippee's permissions in Orca's Plugins manager and retry.") from None
         raise ValueError("Could not reach Klippee. Check your connection and retry.") from None
     finally:
         lease.release()
@@ -217,11 +220,12 @@ def selection_summary(snapshot):
 
 
 def validate_restore_document(document):
+    if isinstance(document, dict) and document.get("format") == LIBRARY_FORMAT:
+        backup = validate_library_backup(document)
+        cleaned, _ = sanitize_capture({"nodes": backup["nodes"], "selections": backup["selections"]})
+        return {**backup, **cleaned}
     snapshot = validate_restore(document)
-    snapshot, _ = sanitize_capture(snapshot)
-    snapshot = validate_restore({"snapshot": snapshot})
-    plan_import(snapshot, "klippee-restore-preview", friendly=True)
-    return snapshot
+    return sanitize_capture(snapshot)[0]
 
 
 def validate_library_profile(document, identity):
@@ -250,7 +254,9 @@ def validate_library_listing(data):
         profiles.append({key: profile.get(key) for key in ("id", "kind", "name", "nozzle", "parent", "custom")})
     if len({p["id"] for p in profiles}) != len(profiles):
         raise ValueError("Klippee returned duplicate profiles.")
-    return {"id": library["id"], "profiles": profiles, "expiresAt": data["expiresAt"], "uploadsEnabled": data.get("uploadsEnabled") is True}
+    updated_at = library.get("updatedAt")
+    return {"id": library["id"], "profiles": profiles, "expiresAt": data["expiresAt"], "uploadsEnabled": data.get("uploadsEnabled") is True,
+            "updatedAt": updated_at if isinstance(updated_at, str) and len(updated_at) <= 64 else None}
 
 
 try:
@@ -275,34 +281,15 @@ if orca is not None:
             self.browse_library = None
             self.browse_requested = None
             self.restore_preview = None
-            self.restore_baseline = None
-            self.restore_result = None
+            self.restore_plan = None
             self.loaded = True
             self.stop_work = Event()
             self.worker = None
             self.lease = None
-            self.steps = None
             self.view = None
             self.notice = ""
             self.progress = ""
             self.title = ""
-
-        def restored_message(self):
-            result = self.restore_result
-            return {"command": "restored", "names": result["names"], "nodes": result["nodes"], "profile": result.get("profile", False), "kinds": result.get("kinds", [])}
-
-        def read_restore_receipt(self):
-            path = Path(orca.host.plugin.storage()) / "latest-restore.json"
-            if not path.is_file() or path.stat().st_size > 2_000_000:
-                raise ValueError("Restore a setup first, then check your selected presets.")
-            receipt = json.loads(path.read_text(encoding="utf-8"))
-            snapshot = validate_restore({"snapshot": receipt["snapshot"]})
-            snapshot, _ = sanitize_capture(snapshot)
-            stages, expected = plan_import(snapshot, receipt["bundle_id"], friendly=True)
-            graph = import_graph(stages)
-            self.restore_result = {"names": [key.split(":", 1)[1] for key in expected], "nodes": len(graph),
-                                   "graph": graph, "expected": expected, "ancestors": saved_expectations(snapshot, graph),
-                                   "profile": snapshot.get("format") == PROFILE_FORMAT, "kinds": [key.split(":", 1)[0] for key in expected]}
 
         def get_name(self):
             return "Klippee"
@@ -330,16 +317,11 @@ if orca is not None:
                 self.lease.cancel()
             self.lease = None
             self.worker = None
-            if self.steps is not None:
-                self.steps.close()
-            self.steps = None
             self.busy = False
             self.pending_upload = None
-            self.preview = self.connection = self.restore_preview = self.restore_baseline = None
+            self.preview = self.connection = self.restore_preview = self.restore_plan = None
             self.view = None
             self.browse_connection = self.browse_library = self.browse_requested = None
-            self.restore_result = None
-            self.restore_namespace = ""
             self.title = ""
             while not self.results.empty():
                 try:
@@ -378,63 +360,27 @@ if orca is not None:
 
         def start_request(self, origin, token, path, payload, command):
             request = make_request(origin, token, path, payload)
-            # Orca's audit context is thread-local. Emit the standard urllib
-            # audit event HERE, in the host callback, before any worker/DNS/I/O.
-            # A native PermissionError aborts the action before a thread exists.
-            sys.audit("urllib.Request", request.full_url, request.data, dict(request.headers), request.get_method())
+            # Ask inline, before starting the worker. Orca 2.5.0-alpha needs an
+            # exact URL gate. Later hosts audit the worker too and recognize a
+            # scheme://host grant for both HTTP and its underlying sockets.
+            target = request.full_url
+            if not orca.host.app_info()["version"].startswith("2.5.0-alpha"):
+                site = urlsplit(origin)
+                host = site.hostname
+                if ":" in host:
+                    host = "[" + host + "]"
+                target = site.scheme + "://" + host
+            sys.audit("urllib.Request", target, None, {}, request.get_method())
             self.lease = RequestLease()
             lease = self.lease
             self.start_work(lambda: send_request(request, lease), command)
 
-        def finish_restore(self, result):
-            self.restore_result = result
-            storage = Path(orca.host.plugin.storage())
-            receipt = storage / "latest-restore.json"
-            temporary = receipt.with_suffix(".tmp")
-            temporary.write_text(json.dumps({"snapshot": self.restore_preview, "bundle_id": result["bundle_id"]}), encoding="utf-8")
-            temporary.replace(receipt)
-            (storage / "pending-restore.json").unlink(missing_ok=True)
-            self.restore_preview = self.restore_baseline = None
-            return self.restored_message()
-
-        def check_steps(self):
-            if self.restore_result is None:
-                self.read_restore_receipt()
-            result = self.restore_result
-            selected = capture(orca.host.preset_bundle())
-            names = [selected["nodes"][item["node"]]["name"] for item in selected["selections"]]
-            failures = []
-            for expected in (result["expected"], result["ancestors"]):
-                for identity, settings in expected.items():
-                    bundle = orca.host.preset_bundle()
-                    failures += verify(bundle, {identity: settings}) + verify_graph(bundle, {identity: result["graph"][identity]})
-                    del bundle
-                    yield "Checking selected settings and inheritance…"
-            if result.get("profile"):
-                if capture(orca.host.preset_bundle()) != selected:
-                    failures.append({"error": "Selection changed during verification"})
-                if failures:
-                    raise ValueError("Restored profile settings or inheritance no longer match the saved copy.")
-                return {"command": "profile_verified", "nodes": result["nodes"]}
-            for item, expected in zip(selected["selections"], result["expected"].values()):
-                if any(canonical_value(key, item["effective"].get(key)) != canonical_value(key, expected.get(key))
-                       for key in comparison_keys(item["effective"], expected)):
-                    failures.append({"error": "Selected effective settings differ"})
-            if capture(orca.host.preset_bundle()) != selected:
-                failures.append({"error": "Selection changed during verification"})
-            if names != result["names"] or failures:
-                return {**self.restored_message(), "notice": "Select the printer, process and every filament slot listed below, then check again. Any current edits must match the restored copy."}
-            return {"command": "restore_verified", "slots": len(names) - 2, "nodes": result["nodes"]}
+        def plan_restore(self, snapshot):
+            info = orca.host.app_info()
+            return plan_local_restore(snapshot, orca.host.preset_bundle(), orca.host.plugin.storage(),
+                                      info.get("is_signed_in") or info.get("is_bambu_signed_in"))
 
         def advance(self):
-            if self.steps is not None:
-                try:
-                    self.publish({"command": "working", "text": next(self.steps)})
-                except StopIteration as done:
-                    self.steps = None
-                    self.busy = False
-                    self.publish(self.finish_restore(done.value) if self.step_kind == "restore" else done.value)
-                return
             while True:
                 try:
                     result = self.results.get_nowait()
@@ -454,8 +400,11 @@ if orca is not None:
                 self.connection = (origin, token)
                 if scope == "setup":
                     self.preview = sanitize_capture(capture(orca.host.preset_bundle()))
+                if self.browse_library is not None:
+                    self.browse_library["uploadsEnabled"] = True
                 command = "connected"
                 result["command"] = command
+                result["uploadsEnabled"] = True
             if self.disconnecting:
                 self.disconnecting = False
                 if command == "error":
@@ -471,8 +420,15 @@ if orca is not None:
                 return
             elif command == "device_disconnected":
                 result = {"command": "cancelled", "notice": "Disconnected from Klippee. Saved profiles are kept."}
-            elif command == "library_listed":
+            elif command in {"library_listed", "backup_listing_for_restore"}:
                 self.browse_library = validate_library_listing(result["data"])
+                if command == "backup_listing_for_restore":
+                    import_id = self.browse_library["id"]
+                    if not import_id:
+                        raise ValueError("Back up your presets before restoring.")
+                    self.start_request(*self.browse_connection, "/api/orca/restore/backup", {"importId": import_id}, "backup_downloaded")
+                    self.publish({"command": "working", "text": "Reading your latest backup…"})
+                    return
                 result = {"command": "library_listed", "library": self.browse_library, "origin": self.browse_connection[0]}
             elif command == "profile_downloaded":
                 document = result["data"]
@@ -480,21 +436,20 @@ if orca is not None:
                 self.start_work(lambda: validate_library_profile(document, identity), "restore_review_ready")
                 self.publish({"command": "working", "text": "Validating the saved profile and its full inheritance…"})
                 return
-            elif command == "restore_review_ready":
-                self.restore_preview = result["data"]
-                result = {"command": "restore_review", "selections": selection_summary(self.restore_preview),
-                          "nodes": len(self.restore_preview["nodes"]), "omittedKeys": [],
-                          "profile": self.restore_preview.get("format") == PROFILE_FORMAT}
-            elif command == "restore_planned":
-                plan = result["data"]
-                self.restore_namespace = plan["bundle_id"]
-                storage = Path(orca.host.plugin.storage())
-                (storage / "pending-restore.json").write_text(json.dumps({"bundle_id": plan["bundle_id"]}), encoding="utf-8")
-                self.steps = restore_steps(plan, self.restore_user, self.restore_baseline, orca.host.preset_bundle, orca.host.preset.bundles.reload_local)
-                self.step_kind = "restore"
-                self.busy = True
-                self.publish({"command": "working", "text": "Restoring preset copies…"})
+            elif command == "backup_downloaded":
+                document = result["data"]
+                if not isinstance(document, dict) or document.get("format") != LIBRARY_FORMAT:
+                    raise ValueError("Klippee returned an invalid library backup.")
+                self.start_work(lambda: validate_restore_document(document), "restore_review_ready")
+                self.publish({"command": "working", "text": "Validating your library backup…"})
                 return
+            elif command == "restore_review_ready":
+                snapshot = result["data"]
+                plan = self.plan_restore(snapshot)
+                self.restore_preview, self.restore_plan = snapshot, plan
+                result = {"command": "restore_review", "targets": [
+                    {"kind": item["kind"], "name": item["name"], "replace": item["old"] is not None, "flattened": item["flattened"]}
+                    for item in plan["changes"]], "ignored": plan["ignored"], "dirty": bool(plan["dirty"])}
             elif command == "connected":
                 library = result["data"].get("scope") == "library"
                 if library:
@@ -529,9 +484,6 @@ if orca is not None:
                                 self.browse_connection = load_connection()
                                 if self.browse_connection:
                                     self.start_request(*self.browse_connection, "/api/orca/restore/library", {}, "library_listed")
-                        pending = Path(orca.host.plugin.storage()) / "pending-restore.json"
-                        if pending.is_file() and self.steps is None and not self.busy:
-                            self.notice = "An earlier restore was interrupted. Unverified copies may remain; restore the saved file again before using new copies."
                         self.post_message({"command": "state", "busy": self.busy, "view": self.view,
                                            "notice": self.notice, "progress": self.progress, "title": self.title,
                                            "library": self.browse_library or ({"id": "", "profiles": [], "expiresAt": None} if self.browse_connection else None), "browseOrigin": self.browse_connection[0] if self.browse_connection else ""})
@@ -558,13 +510,13 @@ if orca is not None:
                         self.publish({"command": "cancelled", "notice": "Disconnected locally. Cancel the old browse code in Klippee to revoke it immediately."})
                     return
                 if command == "cancel":
-                    namespace = getattr(self, "restore_namespace", "")
                     saved_browse, saved_library = self.browse_connection, self.browse_library
                     self.on_unload()
                     self.loaded = True
                     self.stop_work = Event()
                     self.browse_connection, self.browse_library = saved_browse, saved_library
-                    self.publish({"command": "cancelled", "library": saved_library, "origin": saved_browse[0] if saved_browse else "", "notice": ("Restore stopped. Unverified copies may remain under " + namespace + "; do not use them.") if namespace else "Cancelled locally. Your saved connection is kept. An upload already sent may still finish; reload Klippee to check." if saved_browse else "Cancelled locally. A save already sent may still finish; reload saved copies in Klippee."})
+                    self.publish({"command": "cancelled", "library": saved_library, "origin": saved_browse[0] if saved_browse else "",
+                                  "notice": "Cancelled locally. An upload already sent may still finish. Reload Klippee to check."})
                     return
                 if self.busy:
                     return
@@ -600,45 +552,54 @@ if orca is not None:
                     self.pending_upload = (connection[0], token, scope)
                     self.start_request(*connection, "/api/orca/device/upload-connection", {"id": str(uuid.uuid4()), "token": token, "scope": scope}, "upload_authorized")
                     self.publish({"command": "working", "text": "Preparing your profile import review…" if scope == "library" else "Preparing your setup review…"})
+                elif command == "review_library_backup":
+                    if not self.browse_connection:
+                        raise ValueError("Connect OrcaSlicer to Klippee before restoring.")
+                    self.restore_preview = self.restore_plan = self.view = None
+                    self.start_request(*self.browse_connection, "/api/orca/restore/library", {}, "backup_listing_for_restore")
+                    self.publish({"command": "working", "text": "Finding your latest backup…"})
                 elif command == "review_library_profile":
                     library = self.browse_library
                     identity = message.get("profileId")
-                    if not self.browse_connection or not library or not any(p["id"] == identity for p in library["profiles"]):
-                        raise ValueError("Load the library and choose a profile first.")
+                    if not self.browse_connection or not library or not library["profiles"]:
+                        raise ValueError("Load your Klippee library backup first.")
+                    if not any(p["id"] == identity for p in library["profiles"]):
+                        raise ValueError("Choose a saved profile first.")
                     if library["expiresAt"] is not None and datetime.fromisoformat(library["expiresAt"].replace("Z", "+00:00")) <= datetime.now(timezone.utc):
                         self.browse_connection = self.browse_library = None
                         raise ValueError("Browse access expired. Create a new code in Klippee.")
-                    self.restore_preview = None
+                    self.restore_preview = self.restore_plan = self.view = None
                     self.browse_requested = identity
-                    self.restore_baseline = capture(orca.host.preset_bundle())
-                    self.start_request(*self.browse_connection, "/api/orca/restore/profile", {"profileId": identity, "importId": library["id"]}, "profile_downloaded")
-                    self.publish({"command": "working", "text": "Reading the saved profile and its ancestors…"})
+                    self.start_request(*self.browse_connection, "/api/orca/restore/profile", {"importId": library["id"], "profileId": identity}, "profile_downloaded")
+                    self.publish({"command": "working", "text": "Reading your Klippee backup…"})
                 elif command == "review_restore":
                     self.view = None
-                    self.restore_preview = None
+                    self.restore_preview = self.restore_plan = None
                     self.preview = None
                     self.connection = None
                     text = message.get("text")
-                    if not isinstance(text, str) or len(text.encode("utf-8")) > 600_000:
-                        raise ValueError("Choose a Klippee profile or setup export smaller than 600 KB.")
-                    self.restore_baseline = capture(orca.host.preset_bundle())
+                    if not isinstance(text, str) or len(text.encode("utf-8")) > RESTORE_LIMIT:
+                        raise ValueError("Choose a Klippee backup or export smaller than 9 MB.")
                     self.start_work(lambda: validate_restore_document(json.loads(text)), "restore_review_ready")
-                    self.publish({"command": "working", "text": "Validating saved setup…"})
-                elif command == "restore" and self.restore_preview:
-                    bundle = orca.host.preset_bundle()
-                    if capture(bundle) != self.restore_baseline:
-                        self.restore_preview = None
-                        raise ValueError("Your current setup changed. Review the saved profile or setup again before restoring.")
-                    self.restore_user = restore_user_directory(bundle, orca.host.plugin.storage())
-                    del bundle
-                    snapshot = self.restore_preview
-                    self.start_work(lambda: prepare_restore(snapshot), "restore_planned")
-                    self.publish({"command": "working", "text": "Preparing restored copies…"})
+                    self.publish({"command": "working", "text": "Validating the backup…"})
+                elif command == "restore":
+                    if not self.restore_plan or not self.restore_plan["changes"]:
+                        raise ValueError("Review a backup with local presets before restoring.")
+                    plan = self.plan_restore(self.restore_preview)
+                    approved = self.restore_plan
+                    self.restore_preview = self.restore_plan = self.view = None
+                    if plan != approved:
+                        raise ValueError("Your local presets or active edits changed. Review the backup again.")
+                    if plan["dirty"]:
+                        raise ValueError("Save or discard your edits in Orca, then review the restore again.")
+                    storage = orca.host.plugin.storage()
+                    result = apply_local_restore(plan, storage)
+                    self.publish({"command": "restored", "names": [item["name"] for item in result["entries"]],
+                                  "kinds": [item["kind"] for item in result["entries"]],
+                                  "rollback": result["rollback"]})
                 elif command == "check_restore":
-                    self.steps = self.check_steps()
-                    self.step_kind = "check"
-                    self.busy = True
-                    self.publish({"command": "working", "text": "Checking restored setup…"})
+                    count = check_local_restore(orca.host.preset_bundle(), orca.host.plugin.storage())
+                    self.publish({"command": "restore_verified", "count": count})
                 elif command == "review":
                     self.view = None
                     self.connection = None
@@ -665,19 +626,16 @@ if orca is not None:
                     }, "saved")
             except PermissionError:
                 self.busy = False
-                self.steps = None
                 if self.disconnecting:
                     self.disconnecting = False
                     self.publish({"command": "error", "disconnected": True, "error": "Disconnected on this computer. Orca denied the server revocation request; disconnect this installation in Klippee too."})
                 else:
-                    self.publish({"command": "error", "error": "Orca denied permission. No new network request was started. Check the requested access before retrying."})
+                    self.publish({"command": "error", "error": "Orca denied permission. Review Klippee's permissions before retrying."})
             except ValueError as error:
                 self.busy = False
-                self.steps = None
                 self.publish({"command": "error", "error": str(error)})
             except Exception:
                 self.busy = False
-                self.steps = None
                 self.publish({"command": "error", "error": "Could not complete the setup action. Check the file and Orca's plugin permissions, then retry."})
 
     @orca.plugin

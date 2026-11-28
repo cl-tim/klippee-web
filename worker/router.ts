@@ -22,7 +22,7 @@ import {
 } from "./routes/companionAssets";
 import { healthCheck } from "./routes/health";
 import { createOrcaGrant, revokeOrcaGrant, orcaCaptureContext, saveOrcaSetup, listOrcaSetups, getOrcaSetup, deleteOrcaSetup } from "./routes/orcaSetups";
-import { saveOrcaLibrary, getOrcaLibrary, linkOrcaProfile, exportOrcaLibrary, browseOrcaLibrary, fetchOrcaProfile } from "./routes/orcaLibrary";
+import { saveOrcaLibrary, getOrcaLibrary, linkOrcaProfile, exportOrcaLibrary, browseOrcaLibrary, fetchOrcaProfile, fetchOrcaBackup } from "./routes/orcaLibrary";
 import { reviewOrcaPublication, publishOrcaProfile, unpublishOrcaProfile, updateOrcaPublicationSettings } from "./routes/orcaPublications";
 import {
   deleteDiagnosticUpload,
@@ -210,6 +210,7 @@ const routes: Route[] = [
   { method: "POST", pattern: "/api/orca/restore-connection", handler: (req, env) => createOrcaGrant(req, env, null, "restore") },
   { method: "POST", pattern: "/api/orca/restore/library", handler: browseOrcaLibrary },
   { method: "POST", pattern: "/api/orca/restore/profile", handler: fetchOrcaProfile },
+  { method: "POST", pattern: "/api/orca/restore/backup", handler: fetchOrcaBackup },
   { method: "POST", pattern: "/api/orca/connection", handler: (req, env) => createOrcaGrant(req, env, null, "library") },
   { method: "POST", pattern: "/api/orca/setup-connection", handler: (req, env) => createOrcaGrant(req, env, null) },
   { method: "POST", pattern: "/api/orca/library", handler: saveOrcaLibrary },

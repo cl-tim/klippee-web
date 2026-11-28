@@ -34,7 +34,7 @@ class LibraryProbe(orca.script.ScriptPluginCapabilityBase):
                 collection = getattr(orca.host.preset_bundle(), attr)
                 for index in range(collection.size()):
                     preset = collection.preset(index)
-                    if not preset.is_default and (preset.is_user() or (kind == "machine" and preset.is_visible)):
+                    if not preset.name.startswith(LEGACY_RESTORE_PREFIX) and not preset.is_default and (preset.is_user() or (kind == "machine" and preset.is_visible)):
                         expected.append(kind + ":" + preset.name)
             assert sorted(expected) == sorted(p["node"] for p in library["profiles"])
             result.update(profiles=[{"name": library["nodes"][p["node"]]["name"], "kind": library["nodes"][p["node"]]["kind"],

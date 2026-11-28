@@ -905,10 +905,10 @@ async function captureOrcaConnection(page, state, authenticated = true) {
     }
     await page.getByText("Saved setups (0)", { exact: true }).click();
     await page.getByRole("button", { name: "Save current setup from OrcaSlicer", exact: true }).click();
-    await page.getByLabel("Import code", { exact: true }).waitFor();
+    await page.getByLabel("One-use code", { exact: true }).waitFor();
     await snapshot(page, state, "orca-connection-code");
     await page.getByRole("button", { name: "Cancel code", exact: true }).click();
-    await page.getByLabel("Import code", { exact: true }).waitFor({ state: "detached" });
+    await page.getByLabel("One-use code", { exact: true }).waitFor({ state: "detached" });
     await checkActionMenu(page, state, "Library actions", ["Reload library"], "orca-library-actions");
   });
 }

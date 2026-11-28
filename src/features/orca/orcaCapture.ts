@@ -9,6 +9,7 @@ export type OrcaCapture = {
   nodes: Record<string, {
     kind: CaptureKind; name: string; parent: string | null;
     saved: Record<string, string>; source_json: Record<string, unknown> | null;
+    user?: boolean;
   }>;
   selections: Array<{
     node: string; slot: number | null; dirty: boolean;
@@ -55,11 +56,13 @@ function parseCapture(raw: unknown, extraRoots: string[] = []): { snapshot: Orca
   for (const [id, node] of entries) {
     if (!record(node) || !kind(node.kind) || !name(node.name) || id !== `${node.kind}:${node.name}`
       || !(node.parent === null || name(node.parent)) || !settings(node.saved)
-      || !(node.source_json === null || record(node.source_json))) throw new Error("Invalid captured preset");
+      || !(node.source_json === null || record(node.source_json))
+      || !(node.user === undefined || typeof node.user === "boolean")) throw new Error("Invalid captured preset");
     nodes[id] = {
       kind: node.kind, name: node.name, parent: node.parent,
       saved: sanitize(node.saved, omitted) as Record<string, string>,
       source_json: sanitize(node.source_json, omitted) as Record<string, unknown> | null,
+      ...(node.user === undefined ? {} : { user: node.user }),
     };
   }
   for (const [id, node] of Object.entries(nodes)) {

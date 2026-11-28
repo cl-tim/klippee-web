@@ -18,7 +18,8 @@ def bridge_module():
     bundle = fixture()
     fake = SimpleNamespace(pages=SimpleNamespace(PagesPluginCapabilityBase=object),
                            plugin=lambda cls: cls, base=object,
-                           host=SimpleNamespace(preset_bundle=lambda: bundle))
+                           host=SimpleNamespace(preset_bundle=lambda: bundle,
+                                                app_info=lambda: {"version": "2.5.2", "build": "test"}))
     spec = importlib.util.spec_from_file_location("lifecycle_bridge_test", Path(__file__).with_name("klippee_plugin.py"))
     module = importlib.util.module_from_spec(spec)
     with patch.dict(sys.modules, {"orca": fake}):
@@ -36,10 +37,29 @@ class LifecycleTests(unittest.TestCase):
             page.on_message({"command": "review", "code": "https://klippee.xyz/#klorca_" + "x" * 43})
             worker.assert_not_called()
             audit.assert_called_once()
-            self.assertEqual(audit.call_args.args[0], "urllib.Request")
+            audit.assert_called_once_with("urllib.Request", "https://klippee.xyz", None, {}, "POST")
             self.assertEqual(page.message["command"], "error")
             self.assertIn("denied", page.message["error"].lower())
             self.assertFalse(page.busy)
+
+    def test_network_grant_preserves_request_origin_port_and_path(self):
+        module, page, _ = bridge_module()
+        path = "/api/orca/restore/library"
+        cases = [
+            ("2.5.0-alpha", "https://klippee.xyz", "https://klippee.xyz" + path),
+            ("2.5.2", "https://Klippee.Example:9443", "https://klippee.example"),
+            ("2.5.2", "http://[::1]:8787", "http://[::1]"),
+        ]
+        for version, origin, target in cases:
+            with self.subTest(version=version, origin=origin), patch("sys.audit") as audit, \
+                 patch.object(module, "send_request") as send, patch.object(page, "start_work") as work:
+                module.orca.host.app_info = lambda: {"version": version}
+                page.start_request(origin, "test-token", path, {}, "library_listed")
+                audit.assert_called_once_with("urllib.Request", target, None, {}, "POST")
+                work.call_args.args[0]()
+                request = send.call_args.args[0]
+                self.assertEqual(request.full_url, origin + path)
+                self.assertEqual(request.get_header("Authorization"), "Bearer test-token")
 
     def test_ready_recovers_authoritative_view_busy_state_and_title_without_code(self):
         module, page, _ = bridge_module()

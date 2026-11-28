@@ -56,7 +56,7 @@ export async function setOrcaDeviceUploads(request: Request, env: Env, id: strin
 export async function createOrcaDeviceUpload(request: Request, env: Env) {
   const device = await orcaDevice(request, env);
   if (!device) return json({ error: "Connect this Orca installation again in Klippee." }, { status: 401 });
-  if (!device.uploads_enabled) return json({ error: "Enable Allow profile imports and setup saves for this installation in Klippee, then review again." }, { status: 403 });
+  if (!device.uploads_enabled) return json({ error: "In Klippee, open Orca Workspace and turn on Allow backups for this Orca installation. Then try again here." }, { status: 403 });
   const limited = await enforceRateLimit(env.AUTH_RATE_LIMITER, request, "orca-upload-reviews", "Too many upload reviews. Try again shortly.");
   if (limited) return limited;
   const body = await readJsonBody(request, 4096);

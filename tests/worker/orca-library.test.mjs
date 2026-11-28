@@ -84,6 +84,10 @@ describe("worker API: account-wide Orca library", () => {
     const body = JSON.stringify({ profileId: "machine:QIDI 0.2", importId: imported.id });
     const downloaded = await dispatch("/api/orca/restore/profile", { method: "POST", headers, body });
     assert.equal(downloaded.status, 200);
+    const backup = () => dispatch("/api/orca/restore/backup", { method: "POST", headers, body: JSON.stringify({ importId: imported.id }) });
+    const downloadedBackup = await backup();
+    assert.equal(downloadedBackup.status, 200);
+    assert.equal((await downloadedBackup.json()).format, "klippee-orca-library/v1");
     assert.equal((await downloaded.json()).snapshot.selections[0].node, "machine:QIDI 0.2");
     assert.equal((await dispatch("/api/orca/library", { method: "POST", headers, body: "{}" })).status, 401);
     assert.equal((await dispatch("/api/orca/capture", { method: "POST", headers, body: "{}" })).status, 400);
@@ -93,10 +97,12 @@ describe("worker API: account-wide Orca library", () => {
     assert.equal((await dispatch("/api/orca/restore-connection", { method: "POST", headers: { ...browser, origin: "https://elsewhere.test" } })).status, 403);
     const next = await grant(); await save(next);
     assert.equal((await dispatch("/api/orca/restore/profile", { method: "POST", headers, body })).status, 409);
+    assert.equal((await backup()).status, 409);
     await db.prepare("UPDATE orca_capture_grants SET expires_at = '2000-01-01' WHERE id = ?").bind(connection.id).run();
     assert.equal((await dispatch("/api/orca/restore/library", { method: "POST", headers, body: "{}" })).status, 401);
     await dispatch(`/api/orca/connections/${connection.id}`, { method: "DELETE", headers: browser });
     assert.equal((await dispatch("/api/orca/restore/profile", { method: "POST", headers, body })).status, 401);
+    assert.equal((await backup()).status, 401);
     for (const code of [imported, next]) await dispatch(`/api/orca/connections/${code.id}`, { method: "DELETE", headers: browser });
   });
   it("pairs once, survives code expiry, stays read-only, and can be revoked from either side", async () => {

@@ -4,6 +4,7 @@ import importlib.util
 import json
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import time
 from types import SimpleNamespace
 import unittest
@@ -71,7 +72,7 @@ class PluginTests(unittest.TestCase):
         request = opener.open.call_args.args[0]
         self.assertEqual(request.full_url, "https://klippee.xyz/api/orca/capture/context")
         self.assertEqual(request.get_header("Authorization"), "Bearer private-code")
-        self.assertEqual(request.get_header("User-agent"), "Klippee-OrcaSlicer/1.6.0 (+https://klippee.xyz)")
+        self.assertEqual(request.get_header("User-agent"), "Klippee-OrcaSlicer/1.7.1 (+https://klippee.xyz)")
         self.assertEqual(opener.open.call_args.kwargs["timeout"], 12)
         with self.assertRaisesRegex(ValueError, "redirected"):
             NoRedirect().redirect_request(request, None, 302, "Found", {}, "https://other.test")
@@ -106,7 +107,7 @@ class PluginTests(unittest.TestCase):
         bundle = fixture()
         fake = SimpleNamespace(pages=SimpleNamespace(PagesPluginCapabilityBase=object),
                                plugin=lambda value: value, base=object,
-                               host=SimpleNamespace(preset_bundle=lambda: bundle))
+                               host=SimpleNamespace(preset_bundle=lambda: bundle, app_info=dict))
         spec = importlib.util.spec_from_file_location("klippee_restore_bridge_test", Path(__file__).with_name("klippee_plugin.py"))
         module = importlib.util.module_from_spec(spec)
         with patch.dict(sys.modules, {"orca": fake}):
@@ -115,8 +116,9 @@ class PluginTests(unittest.TestCase):
             def post_message(self, message):
                 self.message = message
         bridge = Bridge()
-        with patch.object(module, "restore_setup") as write:
-            for text in ("not JSON", '{}', '{"snapshot":{}}', "x" * 600001):
+        with TemporaryDirectory() as folder, patch.object(module, "apply_local_restore") as write:
+            module.orca.host.plugin = SimpleNamespace(storage=lambda: Path(folder) / "orca_plugins/plugin_data/klippee")
+            for text in ("not JSON", '{}', '{"snapshot":{}}', "x" * 9_000_001):
                 bridge.on_message({"command": "review_restore", "text": text})
                 drain(bridge)
                 self.assertEqual(bridge.message["command"], "error")
@@ -124,9 +126,9 @@ class PluginTests(unittest.TestCase):
             bridge.on_message({"command": "review_restore", "text": json.dumps({"snapshot": capture(bundle)})})
             drain(bridge)
             self.assertEqual(bridge.message["command"], "restore_review")
-            bundle.prints.edited.config["value"] = "later user edit"
+            bundle.prints.edited.is_dirty = False
             bridge.on_message({"command": "restore"})
-            self.assertIn("current setup changed", bridge.message["error"])
+            self.assertIn("active edits changed", bridge.message["error"])
             write.assert_not_called()
 
 

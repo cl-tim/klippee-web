@@ -8,6 +8,7 @@ COLLECTIONS = {"machine": "printers", "process": "prints", "filament": "filament
 # Retain it in capture evidence, but do not treat it as a persistent setting.
 RUNTIME_ONLY = {"extruder_nozzle_stats"}
 IDENTITY_KEYS = {"printer_settings_id", "print_settings_id", "filament_settings_id"}
+LEGACY_RESTORE_PREFIX = "_local/klippee-restore-"
 
 
 def canonical_value(key, value):
@@ -64,6 +65,8 @@ def capture(bundle, library=False):
             "kind": kind, "name": preset.name, "parent": parent_id,
             "saved": config, "source_json": source,
         }
+        if hasattr(preset, "is_user"):
+            nodes[identity]["user"] = bool(preset.is_user() and not getattr(preset, "is_external", False))
         return identity
 
     selections = []
@@ -110,7 +113,7 @@ def capture(bundle, library=False):
             enabled = bool(preset.is_visible)
             # Compatibility with the current printer is deliberately irrelevant:
             # a filament for another nozzle/printer still belongs in the library.
-            if not preset.is_default and (custom or (kind == "machine" and enabled)):
+            if not preset.name.startswith(LEGACY_RESTORE_PREFIX) and not preset.is_default and (custom or (kind == "machine" and enabled)):
                 profiles.append({"node": visit(kind, preset, getattr(bundle, COLLECTIONS[kind])),
                                  "custom": custom, "enabled": enabled})
     return {"format": "klippee-orca-library/v1", "nodes": nodes,

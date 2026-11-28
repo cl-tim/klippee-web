@@ -106,25 +106,36 @@ describe("Orca profile library", () => {
       return new Response(JSON.stringify(data), { headers: { "content-type": "application/json" } });
     }));
     render(<UiProvider><OrcaConnectionPanel /></UiProvider>);
-    await userEvent.click(screen.getByRole("button", { name: "Import from OrcaSlicer" }));
-    expect(await screen.findByLabelText("Import code")).toHaveValue("https://klippee.xyz/#private");
+    await userEvent.click(screen.getByText("Plugin installation and help"));
+    await userEvent.click(screen.getByRole("button", { name: "Get a one-use backup code" }));
+    expect(await screen.findByLabelText("One-use code")).toHaveValue("https://klippee.xyz/#private");
     expect(calls).toContainEqual({ url: "/api/orca/connection", method: "POST" });
     await userEvent.click(screen.getByRole("button", { name: "Cancel code" }));
-    await waitFor(() => expect(screen.queryByLabelText("Import code")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByLabelText("One-use code")).not.toBeInTheDocument());
     expect(calls).toContainEqual({ url: "/api/orca/connections/grant", method: "DELETE" });
   });
-  it("creates a read-only browse code separately from upload codes", async () => {
+  it("creates a connection code and surfaces the new installation's backup permission", async () => {
     const calls: string[] = [];
+    let paired = false;
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
       calls.push(url);
-      const data = url.endsWith("/library") ? { library: null } : url.endsWith("/setups") ? { setups: [] } : { id: "browse-grant", code: "https://klippee.xyz/#browse", expiresAt: new Date(Date.now() + 600_000).toISOString() };
+      const data = url.endsWith("/library") ? { library: null }
+        : url.endsWith("/setups") ? { setups: [] }
+        : url.endsWith("/devices") ? { devices: paired ? [{ id: "browse-grant", createdAt: "2026-10-17T02:00:00Z", lastUsedAt: "2026-10-17T02:10:00Z", uploadsEnabled: false }] : [] }
+        : { id: "browse-grant", code: "https://klippee.xyz/#browse", expiresAt: new Date(Date.now() + 600_000).toISOString() };
       return new Response(JSON.stringify(data), { headers: { "content-type": "application/json" } });
     }));
     render(<UiProvider><OrcaConnectionPanel /></UiProvider>);
-    await userEvent.click(screen.getByRole("button", { name: "Browse library in OrcaSlicer" }));
-    expect(await screen.findByText("Browse and restore inside OrcaSlicer")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Connect OrcaSlicer" }));
+    expect(await screen.findByText("Connect this Orca installation")).toBeVisible();
+    expect(screen.getByLabelText("Connection code")).toHaveValue("https://klippee.xyz/#browse");
     expect(calls).toContain("/api/orca/pair-connection");
-    expect(screen.getByText(/New connections start read-only/)).toBeVisible();
+    expect(screen.getByText(/After connecting, turn on Allow backups/)).toBeVisible();
+    paired = true;
+    expect(await screen.findByText(/OrcaSlicer connected. Turn on Allow backups below/, {}, { timeout: 4000 })).toBeVisible();
+    const allow = screen.getByRole("checkbox", { name: /Allow backups for Orca connected/ });
+    expect(allow).toBeVisible();
+    expect(allow).not.toBeChecked();
   });
   it("lists remembered installations and disconnects only the chosen one", async () => {
     let connected = true;
@@ -151,15 +162,14 @@ describe("Orca profile library", () => {
     vi.stubGlobal("fetch", fetcher);
     render(<UiProvider><OrcaConnectionPanel /></UiProvider>);
     await userEvent.click(await screen.findByText("Connected Orca installations (1)"));
-    await userEvent.click(screen.getByRole("checkbox", { name: /Allow imports and saves for Orca connected/ }));
-    await waitFor(() => expect(screen.getByRole("checkbox", { name: /Allow imports and saves for Orca connected/ })).toBeChecked());
+    await userEvent.click(screen.getByRole("checkbox", { name: /Allow backups for Orca connected/ }));
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: /Allow backups for Orca connected/ })).toBeChecked());
     expect(fetcher).toHaveBeenCalledWith("/api/orca/devices/device-1", expect.objectContaining({ method: "PUT", body: JSON.stringify({ uploadsEnabled: true }) }));
-    await userEvent.click(screen.getByRole("button", { name: "Import in the Orca plugin" }));
-    expect(await screen.findByText(/Your saved connection is used; no code is needed/)).toBeVisible();
+    expect(await screen.findByText(/Backups allowed.*choose Back up to Klippee/)).toBeVisible();
     expect(fetcher).not.toHaveBeenCalledWith("/api/orca/connection", expect.anything());
     await userEvent.click(screen.getByText("Saved setups (0)"));
     await userEvent.click(screen.getByRole("button", { name: "Save setup in the Orca plugin" }));
-    expect(await screen.findByText(/choose Review current setup, then confirm the upload/)).toBeVisible();
+    expect(await screen.findByText(/Other options → Save current setup/)).toBeVisible();
     expect(fetcher).not.toHaveBeenCalledWith("/api/orca/setup-connection", expect.anything());
   });
   it("offers independent optional links to several physical printers", async () => {

@@ -59,7 +59,7 @@ describe("PublicAssetView", () => {
     expect(screen.getByText("Download preset JSON")).toBeInTheDocument();
   });
 
-  it("explains how to restore a shared native profile with its inheritance", async () => {
+  it("explains how to review local recovery from a shared Orca profile", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ asset: {
       content: JSON.stringify({ snapshot: { format: "klippee-orca-profile/v1", nodes: {}, selections: [] } }),
       description: "Fine nozzle profile", id: "native", kind: "machine", publicSlug: "fine", title: "Fine QIDI", tags: ["0.2 mm nozzle"], version: "1",
@@ -68,9 +68,9 @@ describe("PublicAssetView", () => {
     renderAssetRoute("fine");
     expect(await screen.findByRole("button", { name: "Download profile for OrcaSlicer" })).toBeVisible();
     expect(screen.getByText("Review compatible printer names and custom G-code before using it.")).toBeVisible();
-    expect(screen.queryByText(/full inheritance chain/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/local preset it will replace or create/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Help for Download profile for OrcaSlicer" }));
-    expect(screen.getByText(/full inheritance chain/)).toBeVisible();
+    expect(screen.getByText(/local preset it will replace or create/)).toBeVisible();
     expect(screen.getByRole("link", { name: "Browse Orca profiles" })).toHaveAttribute("href", "/shared-configs?type=orca");
     expect(screen.getByRole("link", { name: "QIDI printer macros" })).toHaveAttribute("href", "/packages/qidi-config");
   });

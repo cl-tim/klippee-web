@@ -6,6 +6,7 @@ const textSourcePaths = {
   app: "src/App.tsx",
   appConstants: "src/app/constants.ts",
   authPanel: "src/features/workflows/AuthPanel.tsx",
+  cadModelAttribution: "src/features/cadEditors/attribution.ts",
   cadEditorLibraries: "src/features/cadEditors/libraries.ts",
   cadParameterControl: "src/features/cadEditors/ParameterControl.tsx",
   cadService: "server/cad_app.py",
@@ -68,6 +69,7 @@ const {
   appIcon,
   authPanel,
   cadEditorLibraries,
+  cadModelAttribution,
   cadParameterControl,
   cadService,
   css,
@@ -276,10 +278,12 @@ assert(
   cadEditorLibraries.includes('id: "gridfinity-rebuilt-bin"')
     && cadEditorLibraries.includes('id: "gridfinity-rebuilt-lite-bin"')
     && cadEditorLibraries.includes('id: "gridfinity-rebuilt-baseplate"')
-    && cadEditorLibraries.includes("Gridfinity Rebuilt in OpenSCAD by kennetek")
+    && cadEditorLibraries.includes("attribution: cadModelAttribution.gridfinity")
+    && cadModelAttribution.includes("Gridfinity Rebuilt in OpenSCAD by kennetek")
     && cadEditorLibraries.includes('id: "opengrid-lite-tile"')
     && cadEditorLibraries.includes('id: "opengrid-full-tile"')
-    && cadEditorLibraries.includes("OpenSCAD by BlackjackDuck")
+    && cadEditorLibraries.includes("attribution: cadModelAttribution.opengrid")
+    && cadModelAttribution.includes("BlackjackDuck (Andy)")
     && cadEditorLibraries.includes('exploredUnderwareModels.map(underwareModel)')
     && cadEditorLibraries.includes('import.meta.glob("./scad/monokini/*.scad"'),
   "Focused CAD libraries must preload Gridfinity, OpenGrid, Underware 2.0, and Monokini components",
@@ -500,7 +504,10 @@ assert(
   "Registry package variables must not leak into the current printer workspace",
 );
 assert(!editor.includes('return "section"'), "CodeMirror stream language should not emit an unsupported section highlight token");
-assert(css.includes(".support-link"), "Ko-fi support link styling is missing");
+assert(
+  app.includes('className="sidebar-project-links"') && css.includes(".sidebar-project-links"),
+  "Sidebar project links need a shared layout",
+);
 assert(
   setupDev.includes('"wrangler"') &&
     setupDev.includes('"d1"') &&

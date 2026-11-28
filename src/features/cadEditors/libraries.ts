@@ -1,4 +1,5 @@
 import { tabLabels } from "../../app/constants";
+import { cadModelAttribution } from "./attribution";
 import gridfinityConstants from "./scad/gridfinity/gridfinity-constants.scad?raw";
 import gridfinityRebuiltBaseplate from "./scad/gridfinity/gridfinity-rebuilt-baseplate.scad?raw";
 import gridfinityRebuiltBins from "./scad/gridfinity/gridfinity-rebuilt-bins.scad?raw";
@@ -394,10 +395,7 @@ function underwareModel(model: ExploredUnderwareModel): CadComponentModel {
 
 export const cadEditorLibraries: Record<CadEditorKind, CadEditorLibrary> = {
   gridfinity: {
-    attribution: [
-      { label: "Gridfinity by Zack Freedman", url: "https://gridfinity.xyz/" },
-      { label: "Gridfinity Rebuilt in OpenSCAD by kennetek", url: "https://github.com/kennetek/gridfinity-rebuilt-openscad" },
-    ],
+    attribution: cadModelAttribution.gridfinity,
     description: "Generate accurate bins and baseplates with the Gridfinity Rebuilt OpenSCAD models.",
     id: "gridfinity",
     models: gridfinityModels,
@@ -412,10 +410,7 @@ export const cadEditorLibraries: Record<CadEditorKind, CadEditorLibrary> = {
     title: tabLabels.Gridfinity,
   },
   opengrid: {
-    attribution: [
-      { label: "openGrid design by David D.", url: "https://www.printables.com/@DavidD" },
-      { label: "OpenSCAD by BlackjackDuck (Andy)", url: "https://makerworld.com/en/@BlackjackDuck" },
-    ],
+    attribution: cadModelAttribution.opengrid,
     description: "Generate real Full and Lite openGrid tiles using BlackjackDuck's supplied OpenSCAD model.",
     id: "opengrid",
     models: openGridModels,
@@ -426,10 +421,7 @@ export const cadEditorLibraries: Record<CadEditorKind, CadEditorLibrary> = {
     title: tabLabels.OpenGrid,
   },
   underware: {
-    attribution: [
-      { label: "Underware 2.0 by Hands on Katie and BlackjackDuck", url: "https://handsonkatie.com/underware-2-0-the-made-to-measure-collection/" },
-      { label: "Monokini openGrid channel models", url: "https://www.printables.com/model/1263973-monokini-underware-for-opengrid" },
-    ],
+    attribution: cadModelAttribution.underware,
     description: "Select a cable-management component, choose the Underware or Monokini design, and tune its fit before export.",
     id: "underware",
     models: exploredUnderwareModels.map(underwareModel),

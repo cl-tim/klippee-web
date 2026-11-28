@@ -43,6 +43,30 @@ describe("App shell", () => {
     expect(documentation).toHaveAttribute("href", "https://cl-tim.github.io/klippee-web/");
     expect(documentation).toHaveAttribute("target", "_blank");
     expect(documentation).toHaveAttribute("rel", "noopener noreferrer");
+
+    const github = screen.getByRole("link", { name: "GitHub", exact: true });
+    expect(github).toHaveAttribute("href", "https://github.com/cl-tim/klippee-web");
+    expect(github).toHaveAttribute("target", "_blank");
+    expect(github).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("links anonymous users to upstream projects and license notices", async () => {
+    render(<App />);
+
+    const credits = await screen.findByRole("link", { name: "Credits", exact: true });
+    await userEvent.click(credits);
+    expect(await screen.findByRole("heading", { name: "Credits" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/credits");
+    expect(credits).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Klipper Workspace" })).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("link", { name: "Gridfinity Rebuilt in OpenSCAD by kennetek" })).toHaveAttribute(
+      "href", "https://github.com/kennetek/gridfinity-rebuilt-openscad",
+    );
+    expect(screen.getByRole("link", { name: "CAD runtime notices" })).toHaveAttribute(
+      "href", "https://github.com/cl-tim/klippee-web/blob/main/server/CAD_NOTICE.md",
+    );
+    expect(screen.getByRole("link", { name: "OrcaSlicer", exact: true })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "CodeMirror", exact: true })).toBeInTheDocument();
   });
 
   it("gates a protected tab behind sign-in when signed out", async () => {

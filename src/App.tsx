@@ -5,6 +5,7 @@ import {
   ExternalLink,
   FileSliders,
   FileSearch,
+  GitFork,
   Grid3X3,
   Heart,
   LayoutGrid,
@@ -14,13 +15,15 @@ import {
   Pin,
   PinOff,
   Printer,
+  ScrollText,
   X,
 } from "lucide-react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { ActionIcon, Alert, AppShell as MantineAppShell, Button, Group, NavLink, ScrollArea, Stack, Text } from "@mantine/core";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router";
-import { primaryTabs, tabLabels, tabPaths } from "./app/constants";
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useMatch } from "react-router";
+import { klippeeDocumentationUrl, klippeeSourceUrl, primaryTabs, tabLabels, tabPaths } from "./app/constants";
+import { CreditsView } from "./app/CreditsView";
 import { AccountStorageProvider } from "./app/contexts/AccountStorageContext";
 import { KlippeeProvider } from "./app/contexts/KlippeeProvider";
 import { useAppShellContext } from "./app/contexts/useAppShellContext";
@@ -107,6 +110,8 @@ function ScrollToTop() {
 
 function AppShell() {
   const { activeTab } = useAppShellContext();
+  const creditsActive = useMatch("/credits") !== null;
+  const activePrimaryTab = creditsActive ? undefined : activeTab;
   const storageStatus = useAccountStorageStatus();
   const [navigationOpen, setNavigationOpen] = useState(false);
   const navigationToggleRef = useRef<HTMLButtonElement>(null);
@@ -116,6 +121,11 @@ function AppShell() {
   const [appNavigationPinned, setAppNavigationPinned] = useState(
     () => loadGlobalStored("appNavigationPinned", true),
   );
+  const sidebarLinkStyles = {
+    root: { minHeight: 44, borderRadius: "var(--mantine-radius-md)", paddingInline: appNavigationExpanded ? 12 : 0 },
+    label: { fontSize: "1rem" },
+    section: { marginInlineEnd: appNavigationExpanded ? 10 : 0 },
+  };
 
   useEffect(() => {
     if (!navigationOpen) return;
@@ -232,16 +242,16 @@ function AppShell() {
             {primaryTabs.map((tab) => (
               <NavLink
                 component={Link}
-                active={activeTab === tab}
-                aria-current={activeTab === tab ? "page" : undefined}
+                active={activePrimaryTab === tab}
+                aria-current={activePrimaryTab === tab ? "page" : undefined}
                 aria-label={tabLabels[tab]}
-                className={activeTab === tab ? "tab is-active" : "tab"}
+                className={activePrimaryTab === tab ? "tab is-active" : "tab"}
                 key={tab}
                 onClick={handleNavigationSelect}
                 title={appNavigationExpanded ? undefined : tabLabels[tab]}
                 to={tabPaths[tab]}
                 label={tabLabels[tab]}
-                styles={{ label: { fontSize: "1rem" }, root: { borderRadius: "var(--mantine-radius-md)", minHeight: 44, paddingInline: appNavigationExpanded ? 12 : 0 }, section: { marginInlineEnd: appNavigationExpanded ? 10 : 0 } }}
+                styles={sidebarLinkStyles}
                 leftSection={(
                   <>
                     {tab === "Setup" && <CheckCircle2 size={20} />}
@@ -260,29 +270,54 @@ function AppShell() {
         </MantineAppShell.Section>
         <MantineAppShell.Section className="sidebar-auth-slot">
           <Separator />
-          <NavLink
-            component="a"
-            aria-label="Documentation"
-            className="documentation-link"
-            href="https://cl-tim.github.io/klippee-web/"
-            rel="noopener noreferrer"
-            target="_blank"
-            title="Documentation"
-            label="Documentation"
-            leftSection={<ExternalLink size={20} aria-hidden="true" />}
-            styles={{ root: { minHeight: 44, borderRadius: "var(--mantine-radius-md)", color: "var(--muted-foreground)", paddingInline: appNavigationExpanded ? 12 : 0 }, label: { fontSize: "1rem" }, section: { marginInlineEnd: appNavigationExpanded ? 10 : 0 } }}
-          />
-          <NavLink
-            component="a"
-            aria-label="Support me"
-            className="support-link"
-            href="https://ko-fi.com/tquinn"
-            rel="noreferrer"
-            target="_blank"
-            label="Support me"
-            leftSection={<Heart size={20} />}
-            styles={{ root: { minHeight: 44, borderRadius: "var(--mantine-radius-md)", color: "var(--muted-foreground)", paddingInline: appNavigationExpanded ? 12 : 0 }, label: { fontSize: "1rem" }, section: { marginInlineEnd: appNavigationExpanded ? 10 : 0 } }}
-          />
+          <nav aria-label="Project links" className="sidebar-project-links">
+            <NavLink
+              aria-label="Documentation"
+              className="tab"
+              href={klippeeDocumentationUrl}
+              label="Documentation"
+              leftSection={<ExternalLink size={20} aria-hidden="true" />}
+              rel="noopener noreferrer"
+              styles={sidebarLinkStyles}
+              target="_blank"
+              title={appNavigationExpanded ? undefined : "Documentation"}
+            />
+            <NavLink
+              aria-label="GitHub"
+              className="tab"
+              href={klippeeSourceUrl}
+              label="GitHub"
+              leftSection={<GitFork size={20} aria-hidden="true" />}
+              rel="noopener noreferrer"
+              styles={sidebarLinkStyles}
+              target="_blank"
+              title={appNavigationExpanded ? undefined : "GitHub"}
+            />
+            <NavLink
+              active={creditsActive}
+              aria-current={creditsActive ? "page" : undefined}
+              aria-label="Credits"
+              className={creditsActive ? "tab is-active" : "tab"}
+              component={Link}
+              label="Credits"
+              leftSection={<ScrollText size={20} aria-hidden="true" />}
+              onClick={handleNavigationSelect}
+              styles={sidebarLinkStyles}
+              title={appNavigationExpanded ? undefined : "Credits"}
+              to="/credits"
+            />
+            <NavLink
+              aria-label="Support me"
+              className="tab"
+              href="https://ko-fi.com/tquinn"
+              label="Support me"
+              leftSection={<Heart size={20} aria-hidden="true" />}
+              rel="noreferrer"
+              styles={sidebarLinkStyles}
+              target="_blank"
+              title={appNavigationExpanded ? undefined : "Support me"}
+            />
+          </nav>
           <AuthPanel />
         </MantineAppShell.Section>
       </MantineAppShell.Navbar>
@@ -302,6 +337,7 @@ function AppShell() {
           <Route element={<ProtectedRoute><KlipperWorkspaceView /></ProtectedRoute>} path="/klipper-configs" />
           <Route element={<ProtectedRoute><OrcaWorkspaceView /></ProtectedRoute>} path="/slicer" />
           <Route element={<ProtectedRoute><PrintersView /></ProtectedRoute>} path="/printers" />
+          <Route element={<CreditsView />} path="/credits" />
           <Route element={<RegistryRoute />} path="/shared-configs" />
           <Route element={<LegacyRegistryRedirect />} path="/registry" />
           <Route element={<RegistryRoute />} path="/packages/:packageId" />

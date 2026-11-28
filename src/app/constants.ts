@@ -1,5 +1,8 @@
 import type { Tab } from "./types";
 
+export const klippeeDocumentationUrl = "https://cl-tim.github.io/klippee-web/";
+export const klippeeSourceUrl = "https://github.com/cl-tim/klippee-web";
+
 export const primaryTabs = [
   "Printers",
   "Setup",

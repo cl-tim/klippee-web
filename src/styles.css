@@ -1664,6 +1664,12 @@ body.is-resizing-openscad * {
   gap: 10px;
 }
 
+.sidebar-project-links {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .mobile-menu-button {
   display: none;
   width: 36px;
@@ -1706,8 +1712,6 @@ body.is-resizing-openscad * {
   .sidebar.is-collapsed .brand-lockup > div,
   .sidebar.is-collapsed .sidebar-copy,
   .sidebar.is-collapsed .tab .mantine-NavLink-body,
-  .sidebar.is-collapsed .support-link .mantine-NavLink-body,
-  .sidebar.is-collapsed .documentation-link .mantine-NavLink-body,
   .sidebar.is-collapsed .login-button .mantine-Button-label > span {
     display: none;
   }
@@ -1734,15 +1738,12 @@ body.is-resizing-openscad * {
     align-items: center;
   }
 
-  .sidebar.is-collapsed .support-link,
-  .sidebar.is-collapsed .documentation-link,
-  .sidebar.is-collapsed .login-button {
-    justify-content: center;
+  .sidebar.is-collapsed .sidebar-project-links {
+    width: 44px;
   }
 
-  .sidebar.is-collapsed .support-link,
-  .sidebar.is-collapsed .documentation-link {
-    width: 44px;
+  .sidebar.is-collapsed .login-button {
+    justify-content: center;
   }
 
   .sidebar.is-collapsed .auth-panel {

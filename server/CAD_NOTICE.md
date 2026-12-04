@@ -21,6 +21,9 @@ browsers.
 - OpenCascade Technology is licensed under the GNU Lesser General Public
   License version 2.1 with the OCCT exception.
   Source: https://dev.opencascade.org/resources/licensing
+- Liberation Sans supplies the font for engraved and inlaid Gridfinity labels
+  in the container. It is licensed under the SIL Open Font License 1.1.
+  Source: https://github.com/liberation-fonts/liberation-fonts
 
 The container image is assembled from the pinned packages in
 `server/cad-requirements.txt` and `Dockerfile.cad`. User-provided source and

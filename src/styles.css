@@ -1165,6 +1165,91 @@ body.is-resizing-openscad * {
   line-height: 1.45;
 }
 
+.gridfinity-preview-header { flex-wrap: wrap; }
+
+.gridfinity-preview-stage {
+  display: grid;
+  place-items: center;
+}
+
+.gridfinity-plan {
+  display: grid;
+  width: min(100%, 460px);
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 16px;
+}
+
+.gridfinity-plan-outline {
+  display: flex;
+  width: min(100%, calc(clamp(140px, 34vh, 370px) * var(--gridfinity-plan-ratio)));
+  aspect-ratio: var(--gridfinity-plan-ratio);
+  flex-direction: column-reverse;
+  gap: 3px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-raised);
+}
+
+.gridfinity-plan-row {
+  display: flex;
+  flex-basis: 0;
+  align-items: flex-end;
+  gap: 3px;
+  min-height: 0;
+}
+
+.gridfinity-plan-cell {
+  display: flex;
+  flex-basis: 0;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: 0;
+  overflow: hidden;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--accent-soft);
+  text-align: center;
+}
+
+.gridfinity-plan-cell span {
+  overflow: hidden;
+  color: var(--foreground);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gridfinity-actionbar {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cad-parameter-panel > .gridfinity-settings { padding-top: 14px; }
+
+.gridfinity-row-fields {
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
+.gridfinity-row-fields legend {
+  padding: 0 4px;
+  font-size: var(--text-secondary);
+}
+
+.gridfinity-cell-fields {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.gridfinity-remove { align-self: flex-start; }
+
 @media (max-width: 1320px) {
   .cad-editor-workspace {
     grid-template-columns: minmax(230px, 0.72fr) minmax(430px, 1.4fr);
@@ -1193,6 +1278,8 @@ body.is-resizing-openscad * {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     overflow: visible;
   }
+
+  .cad-parameter-panel > .gridfinity-settings { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 1040px) {

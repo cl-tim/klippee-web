@@ -20,6 +20,7 @@ import uuid
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 
+from server.gridfinity_layout import GridfinityDesignError, parse_bin
 from server.scad_to_build123d import ScadConversionError, convert_csg
 
 logger = logging.getLogger("klippee.cad")
@@ -518,6 +519,49 @@ async def render_build123d(body: CadRequestBody, mode: str = Query("preview", pa
         headers={
             "Content-Disposition": 'attachment; filename="build123d-model.stl"',
             "X-CAD-Duration-Ms": f"{duration_ms:.1f}",
+        },
+    )
+
+
+@app.post("/api/gridfinity-bin")
+async def render_gridfinity_bin(body: CadRequestBody, mode: str = Query("preview", pattern="^(preview|stl|inlay)$")) -> Response:
+    """Render a labelled bin from dimensions and text in the CAD subprocess."""
+    if len(body) > 64 * 1024:
+        raise HTTPException(status_code=413, detail="The Gridfinity bin design is too large.")
+    try:
+        payload = json.loads(body)
+    except (UnicodeDecodeError, ValueError, RecursionError) as exc:
+        raise HTTPException(status_code=400, detail="Expected a Gridfinity bin design.") from exc
+    try:
+        parse_bin(payload)
+    except GridfinityDesignError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    started_at = time.monotonic()
+    is_archive = mode == "inlay"
+    filename = "gridfinity-bin.zip" if is_archive else "gridfinity-bin.stl"
+    with TemporaryDirectory(prefix="klippee-gridfinity-") as temporary:
+        workspace = Path(temporary)
+        input_path = workspace / "design.json"
+        output_path = workspace / filename
+        input_path.write_text(json.dumps(payload, ensure_ascii=True), encoding="utf-8")
+        await run_process(
+            sys.executable, "-m", "server.gridfinity_runner",
+            "--input", str(input_path), "--mode", mode, "--output", str(output_path),
+            cwd=Path(__file__).resolve().parent.parent,
+            artifact_limits=tuple(
+                (path, MAX_CAD_ARTIFACT_BYTES)
+                for path in (output_path, workspace / "bin.stl", workspace / "labels.stl")
+            ),
+        )
+        output = read_cad_artifact(output_path, minimum=84)
+
+    return Response(
+        output,
+        media_type="application/zip" if is_archive else "model/stl",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-CAD-Duration-Ms": f"{(time.monotonic() - started_at) * 1_000:.1f}",
         },
     )
 

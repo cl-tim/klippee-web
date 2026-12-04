@@ -20,10 +20,12 @@ import {
   type CadEditorKind,
 } from "./libraries";
 import { ParameterControl } from "./ParameterControl";
+import { GridfinityBinEditor } from "./GridfinityBinEditor";
 import { HelpRow } from "../../components/FieldHelp";
 import type { ParameterField, ParameterValue } from "./underwareModels";
 
 type StoredEditorState = {
+  labelledBins?: boolean;
   modelId?: string;
   parameters?: Record<string, ParameterValue>;
 };
@@ -40,6 +42,7 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
   const library = cadEditorLibraries[kind];
   const initialState = useMemo(() => loadStoredState(kind), [kind]);
   const initialModel = library.models.find((model) => model.id === initialState.modelId) ?? library.models[0];
+  const [labelledBins, setLabelledBins] = useState(kind === "gridfinity" && initialState.labelledBins === true);
   const [modelId, setModelId] = useState(initialModel.id);
   const [parameters, setParameters] = useState<Record<string, ParameterValue>>(() => ({
     ...defaultValuesFor(initialModel),
@@ -60,11 +63,11 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(library.storageKey, JSON.stringify({ modelId, parameters }));
+      localStorage.setItem(library.storageKey, JSON.stringify({ labelledBins, modelId, parameters }));
     } catch {
       // Rendering remains available when browser storage is disabled.
     }
-  }, [library.storageKey, modelId, parameters]);
+  }, [labelledBins, library.storageKey, modelId, parameters]);
 
   const groups = useMemo(() => {
     const grouped = new Map<string, ParameterField[]>();
@@ -95,6 +98,7 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
 
   function chooseModel(nextModel: CadComponentModel) {
     requestControllerRef.current?.abort();
+    setLabelledBins(false);
     setModelId(nextModel.id);
     setParameters(defaultValuesFor(nextModel));
     setBuffer(null);
@@ -171,6 +175,9 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
     })();
   }
 
+  const showLabelledBins = kind === "gridfinity"
+    && "labelled bins & trays gridfinity compartments hardware".includes(filter.trim().toLowerCase());
+
   return (
     <section aria-label={library.title} className="cad-editor-workspace">
       <aside aria-label="Component library" className="cad-component-panel">
@@ -188,17 +195,34 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
           value={filter}
         />
         <nav aria-label={`${library.title} components`} className="cad-component-list">
+          {showLabelledBins && (
+            <section>
+              <UnstyledButton
+                aria-pressed={labelledBins}
+                className={labelledBins ? "is-active" : ""}
+                onClick={() => {
+                  requestControllerRef.current?.abort();
+                  setLabelledBins(true);
+                }}
+                type="button"
+              >
+                <span aria-hidden="true" style={{ "--cad-model-accent": "var(--primary)" } as CSSProperties}>L</span>
+                <span><strong>Labelled bins &amp; trays</strong><small>Custom compartments, scoops, and engraved labels.</small></span>
+                {labelledBins && <Check aria-hidden="true" size={15} />}
+              </UnstyledButton>
+            </section>
+          )}
           {modelGroups.map(([group, models]) => (
             <section key={group}>
               <Text className="cad-component-group" fw={600} size="sm">{group}</Text>
               {models.map((candidate) => (
                 <UnstyledButton
-                  aria-pressed={candidate.id === model.id}
-                  className={candidate.id === model.id ? "is-active" : ""}
+                  aria-pressed={!labelledBins && candidate.id === model.id}
+                  className={!labelledBins && candidate.id === model.id ? "is-active" : ""}
                   key={candidate.id}
                   onClick={() => chooseModel(candidate)}
                   p="sm"
-                  bg={candidate.id === model.id ? "var(--accent-soft)" : "transparent"}
+                  bg={!labelledBins && candidate.id === model.id ? "var(--accent-soft)" : "transparent"}
                   style={{ display: "flex", gap: 10, width: "100%", minHeight: 64, borderRadius: "var(--mantine-radius-md)" }}
                   type="button"
                 >
@@ -209,12 +233,12 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
                     <Text fw={600} size="sm">{candidate.shortName}</Text>
                     <Text c="dimmed" size="xs" lineClamp={2}>{candidate.description}</Text>
                   </Stack>
-                  {candidate.id === model.id ? <Check aria-hidden="true" size={15} /> : null}
+                  {!labelledBins && candidate.id === model.id ? <Check aria-hidden="true" size={15} /> : null}
                 </UnstyledButton>
               ))}
             </section>
           ))}
-          {!visibleModels.length ? <Text className="cad-empty-search" c="dimmed">No matching components.</Text> : null}
+          {!visibleModels.length && !showLabelledBins ? <Text className="cad-empty-search" c="dimmed">No matching components.</Text> : null}
         </nav>
         <footer className="cad-editor-attribution">
           <span>
@@ -226,6 +250,7 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
         </footer>
       </aside>
 
+      {labelledBins ? <GridfinityBinEditor /> : <>
       <section aria-label="CAD preview" className="cad-preview-panel">
         <header className="cad-preview-header">
           <Stack gap={2}>
@@ -311,6 +336,7 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
         </div>
         <Text className="cad-fit-warning" c="var(--warning)" size="sm" mx="md" mb="md" mt="auto" p="sm">Fit depends on printer, material, and tolerances. Test a small component first.</Text>
       </aside>
+      </>}
     </section>
   );
 }

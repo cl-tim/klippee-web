@@ -23,7 +23,7 @@ function loadRuntime() {
   return runtimePromise;
 }
 
-export function OpenScadViewer({ buffer }: { buffer: ArrayBuffer | null }) {
+export function OpenScadViewer({ buffer, label = "OpenSCAD STL preview" }: { buffer: ArrayBuffer | null; label?: string }) {
   const instructionsId = useId();
   const hostRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<ThreeTypes.Scene | null>(null);
@@ -176,9 +176,12 @@ export function OpenScadViewer({ buffer }: { buffer: ArrayBuffer | null }) {
       const radius = Math.max(geometry.boundingSphere?.radius ?? 50, 1);
       camera.near = Math.max(radius / 100, 0.1);
       camera.far = radius * 30;
-      camera.position.set(radius * 1.8, -radius * 2.2, radius * 1.5);
+      const verticalHalfFov = THREE.MathUtils.degToRad(camera.fov / 2);
+      const horizontalHalfFov = Math.atan(Math.tan(verticalHalfFov) * camera.aspect);
+      const fitDistance = 1.08 * radius / Math.sin(Math.min(verticalHalfFov, horizontalHalfFov));
+      controls.target.set(0, 0, geometry.boundingSphere?.center.z ?? 0);
+      camera.position.set(1.8, -2.2, 1.5).setLength(fitDistance).add(controls.target);
       camera.updateProjectionMatrix();
-      controls.target.set(0, 0, radius * 0.24);
       controls.minDistance = Math.max(radius * 0.05, 0.1);
       controls.maxDistance = radius * 20;
       controls.update();
@@ -192,6 +195,6 @@ export function OpenScadViewer({ buffer }: { buffer: ArrayBuffer | null }) {
 
   return <>
     <span className="sr-only" id={instructionsId}>Arrow keys pan. Shift and arrow keys rotate. Plus and minus zoom. Home resets the view.</span>
-    <div aria-label="OpenSCAD STL preview" role="region" className="openscad-viewer-canvas" ref={hostRef} />
+    <div aria-label={label} role="region" className="openscad-viewer-canvas" ref={hostRef} />
   </>;
 }

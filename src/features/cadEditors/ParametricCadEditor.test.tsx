@@ -23,6 +23,39 @@ describe("focused CAD editors", () => {
     localStorage.clear();
   });
 
+  it("opens editable copies of the reference screw and insert layouts", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => stlResponse());
+    vi.stubGlobal("fetch", fetchMock);
+    renderWithUi(<ParametricCadEditor kind="gridfinity" />);
+    await userEvent.click(screen.getByRole("button", { name: /Labelled bins & trays/ }));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "New design from preset" }), "screw-M2.5");
+
+    expect(screen.getByRole("textbox", { name: "Design name" })).toHaveValue("M2.5 socket-head screws");
+    const frontRow = within(screen.getByRole("group", { name: "Row 1 (front)" }));
+    expect(frontRow.getByRole("textbox", { name: "Compartment 1 label" })).toHaveValue("M2.5x4");
+    expect(frontRow.getByRole("textbox", { name: "Row depth (mm)" })).toHaveAttribute("placeholder", "Auto · 37.42");
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Y depth" }), { target: { value: "4" } });
+    fireEvent.change(frontRow.getByRole("textbox", { name: "Compartment 1 label" }), { target: { value: "Short screws" } });
+    expect(frontRow.getByRole("textbox", { name: "Row depth (mm)" })).toHaveAttribute("placeholder", "Auto · 50.55");
+    await userEvent.click(screen.getByRole("button", { name: "Generate 3D preview" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const payload = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(payload).toMatchObject({ x: 3, y: 4, z: 4, geometry: { tabWidth: 9, scoopRadius: 10, labelHeight: 4.5 } });
+    expect(payload.rows[0].depth).toBeCloseTo(50.55, 8);
+    expect(payload.rows[0].compartments[0].label).toBe("Short screws");
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "New design from preset" }), "insert-M3");
+    expect(screen.getByRole("textbox", { name: "Design name" })).toHaveValue("M3 heat-set inserts");
+    expect(screen.getByRole("textbox", { name: "Compartment 4 label" })).toHaveValue("M3x6x5");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "New design from preset" }), "screw-M2.5");
+    expect(screen.getByRole("textbox", { name: "Design name" })).toHaveValue("M2.5 socket-head screws (2)");
+    expect(within(screen.getByRole("group", { name: "Row 1 (front)" })).getByRole("textbox", { name: "Compartment 1 label" })).toHaveValue("M2.5x4");
+    const designs = screen.getByRole("combobox", { name: "Saved design" });
+    await userEvent.selectOptions(designs, within(designs).getByRole("option", { name: "M2.5 socket-head screws", exact: true }));
+    expect(within(screen.getByRole("group", { name: "Row 1 (front)" })).getByRole("textbox", { name: "Compartment 1 label" })).toHaveValue("Short screws");
+  });
+
   it("loads Gridfinity components and renders the selected parameters", async () => {
     const fetchMock = vi.fn(async () => stlResponse());
     vi.stubGlobal("fetch", fetchMock);

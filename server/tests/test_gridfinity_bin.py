@@ -1,0 +1,79 @@
+from collections import Counter
+from io import BytesIO
+import struct
+import unittest
+from zipfile import ZipFile
+
+from fastapi.testclient import TestClient
+
+from server.cad_app import app
+from server.gridfinity_layout import GridfinityDesignError, parse_bin
+
+
+def mesh_bounds(test, data):
+    """Verify a closed binary STL and return its axis-aligned bounds."""
+    triangles = struct.unpack_from("<I", data, 80)[0]
+    test.assertGreater(triangles, 0)
+    test.assertEqual(len(data), 84 + 50 * triangles)
+    points = set()
+    edges = Counter()
+    for triangle in struct.iter_unpack("<12fH", data[84:]):
+        vertices = [tuple(round(value, 5) for value in triangle[i:i + 3]) for i in (3, 6, 9)]
+        points.update(vertices)
+        for a, b in zip(vertices, vertices[1:] + vertices[:1], strict=True):
+            edges[tuple(sorted((a, b)))] += 1
+    test.assertEqual(set(edges.values()), {2})
+    return tuple((min(axis), max(axis)) for axis in zip(*points, strict=True))
+
+
+class GridfinityBinTests(unittest.TestCase):
+    def test_auto_layout_preserves_offsets_and_individual_floor_depths(self):
+        design = {
+            "x": 2, "y": 1, "z": 3.25,
+            "rows": [
+                {"depth": 18, "compartments": [{"label": "M3 × 8", "width": 29.5, "storageDepth": 8}, {}]},
+                {"compartments": [{"label": "Ø5 inserts", "depth": 18.5}]},
+            ],
+        }
+        layout = parse_bin(design)
+        first, second, third = layout.compartments
+        self.assertAlmostEqual(first.width, 29.5)
+        self.assertAlmostEqual(second.x, 31.9)
+        self.assertAlmostEqual(second.width, 50.4)
+        self.assertAlmostEqual(third.y, 21.1)
+        self.assertAlmostEqual(third.depth, 18.5)
+        self.assertEqual(first.storage_depth, 8)
+        self.assertEqual(second.storage_depth, 16.75)
+        design["rows"][0]["compartments"][0]["width"] = 76
+        with self.assertRaisesRegex(GridfinityDesignError, "leave less than 12"):
+            parse_bin(design)
+
+    def test_export_preserves_reference_footprint_and_flush_label_inlay(self):
+        design = {
+            "x": 2, "y": 2, "z": 2,
+            "rows": [{"compartments": [{"label": "M2 × 3", "depth": 35}, {"label": "Ø3.5 inserts"}]}],
+        }
+        with TestClient(app) as client:
+            response = client.post("/api/gridfinity-bin?mode=inlay", json=design)
+        self.assertEqual(response.status_code, 200, response.text if not response.is_success else "")
+        self.assertEqual(response.headers["content-type"], "application/zip")
+        with ZipFile(BytesIO(response.content)) as download:
+            self.assertEqual(download.namelist(), ["bin.stl", "labels.stl"])
+            bin_bounds = mesh_bounds(self, download.read("bin.stl"))
+            label_bounds = mesh_bounds(self, download.read("labels.stl"))
+        self.assertEqual(bin_bounds, ((0, 83.5), (0, 83.5), (0, 17.8)))
+        self.assertEqual(label_bounds[2], (12.9, 13.5))
+        self.assertTrue(all(0 < low < high < 83.5 for low, high in label_bounds[:2]))
+
+    def test_invalid_dimensions_are_rejected_before_rendering(self):
+        with TestClient(app) as client:
+            response = client.post("/api/gridfinity-bin", json={"x": 0.5, "y": 2, "z": 2})
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("X width", response.json()["detail"])
+
+    def test_accepts_the_displayed_round_number_at_a_dimension_limit(self):
+        layout = parse_bin({
+            "x": 2, "y": 2, "z": 2,
+            "rows": [{"compartments": [{"depth": 39.6}]}, {"compartments": [{}]}],
+        })
+        self.assertAlmostEqual(layout.compartments[0].depth, 39.6)

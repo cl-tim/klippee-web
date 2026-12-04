@@ -43,3 +43,38 @@ Editor** for transient parametric CAD work.
 The pre-loaded SCAD and generated geometry are processed transiently and are
 not stored in Klippee. Component choices and parameters are saved only in the
 current browser.
+
+## Design labelled Gridfinity bins and trays
+
+Open **Gridfinity Editor → Labelled bins & trays**. Use one compartment for a
+standalone bin, or add compartments and rows for a tray that prints as one
+piece. **New design** gives each printable bin or tray its own name, dimensions
+and labels. Designs are saved in the current browser.
+
+Use **New design from preset** to start from one of the socket-head screw bins
+or heat-set insert trays for M2, M2.5, M3, M4, M5, M6, or M8. Each selection
+creates an editable copy with the reference labels, layout, and starting
+height. Screw rows keep their relative depths as you resize the tray with the
+row depths on Auto. Enter a row depth in millimetres to set it explicitly.
+
+- **X width** and **Y depth** use whole 42 mm Gridfinity units from 1 to 8.
+  **Z height** accepts fractional 7 mm units from 2 to 20. The stacking lip
+  adds 3.8 mm to the finished height.
+- Add rows from front to back. Set row depths and compartment widths in
+  millimetres, or leave fields blank to divide the available space after
+  walls. **Length** sets an individual compartment's front-to-back size within
+  its row. Shorter compartments leave solid material behind them. **Storage
+  depth** measures from the floor to the stacking lip and lets you raise the
+  floor for shallower parts.
+- Enter a single-line label of up to 80 characters for each tab, or leave it
+  blank. The generator scales text to fit and reports characters that its
+  label font cannot draw.
+- **Plan** updates as you edit. Choose **Generate 3D preview** to inspect
+  the scoops, stacking lip and engraved tabs.
+- **Export STL** downloads the engraved bin. **Export with label inlay**
+  downloads a ZIP with `bin.stl` and `labels.stl`. Extract both, import them
+  into the slicer together as one object with two parts, and assign the label
+  part a second filament. Both parts share the same print coordinates.
+
+The feet and stacking lip follow the reference profiles from the Fusion
+Gridfinity add-in. [Gridfinity Generator by Lev Mishin](https://github.com/Le0Michine/FusionGridfinityGenerator)

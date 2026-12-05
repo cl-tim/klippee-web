@@ -1,0 +1,13 @@
+{
+  "x": 2,
+  "y": 2,
+  "z": 2,
+  "rows": [
+    {
+      "compartments": [
+        { "label": "M2 × 3", "depth": 35 },
+        { "label": "Ø3.5 inserts" }
+      ]
+    }
+  ]
+}

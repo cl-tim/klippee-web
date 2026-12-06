@@ -1,11 +1,11 @@
 # Printer Integration
 
 Download the binary for your printer host or desktop from the
-[hlab v0.3.0 release](https://github.com/cl-tim/hlab/releases/tag/v0.3.0).
+[latest HLAB release](https://github.com/cl-tim/hlab/releases/latest).
 Check it against `SHA256SUMS`. Save it as `hlab` (or `hlab.exe` on Windows),
 make it executable on Linux or macOS, and put it on your PATH.
 Existing connections can be reused. See the
-[hlab Klippee guide](https://github.com/cl-tim/hlab/blob/v0.3.0/docs/klippee.md).
+[HLAB Klippee guide](https://cl-tim.github.io/hlab/guides/klippee/).
 
 The native Go client manages one named printer target through explicit
 configuration actions:

@@ -54,10 +54,11 @@ For stock QIDI Plus4 firmware maintenance, see the
 ## Edit in a desktop IDE
 
 The hlab CLI syncs a normal folder on Windows, macOS, or Linux using native Go.
-See the [hlab documentation](https://cl-tim.github.io/hlab/) and download [hlab v0.3.0 for your platform](https://github.com/cl-tim/hlab/releases/tag/v0.3.0)
-and put it on your PATH. Existing
-`.klippee/config.json` connections work unchanged. The printer's existing
-Moonraker agent remains installed and compatible.
+Download the binary for your platform from the
+[latest HLAB release](https://github.com/cl-tim/hlab/releases/latest) and put it
+on your PATH. Existing `.klippee/config.json` connections work unchanged. The
+printer's existing Moonraker agent remains installed and compatible. See the
+[HLAB documentation](https://cl-tim.github.io/hlab/).
 
 1. Create an empty folder where you want the configuration.
 2. Open a terminal in that folder.

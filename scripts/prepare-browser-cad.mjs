@@ -27,31 +27,32 @@ function addPackage(name) {
 }
 
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const bosl2Source = ({ name }) => name.endsWith(".scad") || /^[^/]+\/LICENSE$/u.test(name);
+// build123d loads the material library, but the browser CAD paths only use its Python modules.
+const materialModule = ({ name }) => name.endsWith(".py") || name.endsWith(".typed") || name.includes(".dist-info/");
 
-async function fetchAsset(target, url, checksum, pythonModulesOnly = false) {
+async function fetchAsset(target, url, checksum, filter) {
   const existing = await readFile(target).catch((error) => {
     if (error.code !== "ENOENT") throw error;
     return null;
   });
-  const marker = pythonModulesOnly ? await readFile(target + ".sha256", "utf8").catch(() => "") : "";
-  if (existing && (pythonModulesOnly ? marker === `${checksum}:${digest(existing)}` : digest(existing) === checksum)) return;
-  const response = await fetch(url, { signal: AbortSignal.timeout(120_000) });
-  if (!response.ok) throw new Error(`Could not download ${url} (${response.status})`);
-  let bytes = Buffer.from(await response.arrayBuffer());
-  assert.equal(digest(bytes), checksum, `Unexpected digest for ${url}`);
-  if (pythonModulesOnly) {
-    // build123d imports the material library when it starts. Our STL and
-    // reconstruction entry points do not use its bundled glTF texture images.
-    const modules = unzipSync(bytes, {
-      filter: ({ name }) => name.endsWith(".py") || name.endsWith(".typed") || name.includes(".dist-info/"),
-    });
-    bytes = Buffer.from(zipSync(modules));
+  const existingDigest = existing && digest(existing);
+  const marker = filter ? await readFile(target + ".sha256", "utf8").catch(() => "") : "";
+  if (existing && (filter ? marker === `${checksum}:${existingDigest}` : existingDigest === checksum)) return;
+
+  let bytes = existing;
+  if (existingDigest !== checksum) {
+    const response = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+    if (!response.ok) throw new Error(`Could not download ${url} (${response.status})`);
+    bytes = Buffer.from(await response.arrayBuffer());
+    assert.equal(digest(bytes), checksum, `Unexpected digest for ${url}`);
   }
+  if (filter) bytes = Buffer.from(zipSync(unzipSync(bytes, { filter }), { mtime: new Date(2000, 0, 1) }));
   assert(bytes.byteLength <= 25 * 1024 * 1024, `Asset exceeds Cloudflare's file limit: ${url}`);
   const temporary = `${target}.${process.pid}.tmp`;
   await writeFile(temporary, bytes);
   await rename(temporary, target);
-  if (pythonModulesOnly) await writeFile(target + ".sha256", `${checksum}:${digest(bytes)}`);
+  if (filter) await writeFile(target + ".sha256", `${checksum}:${digest(bytes)}`);
 }
 
 await mkdir(pyOutput, { recursive: true });
@@ -62,13 +63,13 @@ await Promise.all([
   ...["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "pyodide-lock.json", "python_stdlib.zip"]
     .map((name) => copyFile(join(pyodide, name), join(pyOutput, name))),
   fetchAsset(scadArchive, manifest.openScad.url, manifest.openScad.sha256),
-  fetchAsset(join(output, "bosl2.zip"), manifest.scadLibrary.url, manifest.scadLibrary.sha256),
+  fetchAsset(join(output, "bosl2.zip"), manifest.scadLibrary.url, manifest.scadLibrary.sha256, bosl2Source),
   ...[...packageNames].map((name) => {
     const entry = lock.packages[name];
     return fetchAsset(join(pyOutput, entry.file_name), pythonBase + entry.file_name, entry.sha256);
   }),
   ...manifest.pythonWheels.map(({ name, file, url, sha256 }) =>
-    fetchAsset(join(pyOutput, file), url, sha256, name === "threejs-materials")),
+    fetchAsset(join(pyOutput, file), url, sha256, name === "threejs-materials" ? materialModule : undefined)),
 ]);
 const scad = unzipSync(await readFile(scadArchive));
 await Promise.all([

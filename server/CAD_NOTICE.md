@@ -9,6 +9,7 @@ lockfile pins Pyodide and its package lock supplies the checksums for its wheels
 - OpenSCAD is licensed under GPL-2.0-or-later. Klippee distributes the official
   2026.04.05 WebAssembly snapshot. [OpenSCAD source](https://github.com/openscad/openscad/tree/34f7a2ffd07a55d27de9668bf6ba2cfc7eb982d4) and [WebAssembly build sources](https://github.com/openscad/openscad-wasm).
 - BOSL2 is licensed under BSD-2-Clause and provides the `BOSL2/` includes.
+  The browser archive contains the original SCAD sources and license file.
   [BOSL2 v2.0.747 source and license](https://github.com/BelfrySCAD/BOSL2/tree/v2.0.747).
 - Pyodide is licensed under MPL-2.0. Its distribution includes CPython and
   separate Python packages under their respective licenses.

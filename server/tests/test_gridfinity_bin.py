@@ -1,11 +1,14 @@
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import struct
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from server.gridfinity_layout import GridfinityDesignError, parse_bin
+from server import gridfinity_runner
 from server.gridfinity_runner import render
 
 
@@ -26,6 +29,23 @@ def mesh_bounds(test, data):
 
 
 class GridfinityBinTests(unittest.TestCase):
+    def test_label_edit_reuses_the_body_until_the_dimensions_change(self):
+        layout = parse_bin({"x": 1, "y": 1, "z": 3, "rows": [{"compartments": [{"label": "A"}]}]})
+        renamed = replace(layout, compartments=(replace(layout.compartments[0], label="B"),))
+        gridfinity_runner._cached_unengraved_bin.cache_clear()
+        self.addCleanup(gridfinity_runner._cached_unengraved_bin.cache_clear)
+
+        with patch.object(gridfinity_runner, "bin_shell", wraps=gridfinity_runner.bin_shell) as shell:
+            _, first_inlay = gridfinity_runner.build_bin(layout, use_body_cache=True)
+            _, second_inlay = gridfinity_runner.build_bin(renamed, use_body_cache=True)
+            self.assertEqual(shell.call_count, 1)
+            self.assertNotAlmostEqual(first_inlay.volume, second_inlay.volume)
+
+            gridfinity_runner.build_bin(replace(renamed, top=renamed.top + 7), use_body_cache=True)
+            self.assertEqual(shell.call_count, 2)
+            gridfinity_runner.build_bin(renamed)
+            self.assertEqual(shell.call_count, 3)
+
     def test_auto_layout_preserves_offsets_and_individual_floor_depths(self):
         design = {
             "x": 2, "y": 1, "z": 3.25,

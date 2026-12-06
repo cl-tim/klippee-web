@@ -1,6 +1,9 @@
 """Build printable labelled bins from the reference Gridfinity Generator profiles."""
 
 import argparse
+from copy import deepcopy
+from dataclasses import replace
+from functools import lru_cache
 import json
 import math
 import os
@@ -170,14 +173,27 @@ def label_solids(cell, tab_top, geometry: BinGeometry, font_name, font):
     return pockets, inlay
 
 
-def build_bin(layout: BinLayout, font_path=None):
+def _unengraved_bin(layout: BinLayout):
     model = bin_shell(layout)
     model = single_solid(model.cut(*(scoop_cutout(cell, layout.top, layout.geometry.scoop_radius) for cell in layout.compartments)))
     for tool in rim_cutouts(layout):
         model = single_solid(model.cut(tool))
 
     tab_top = layout.top - TAB_CLEARANCE
-    model = single_solid(model.fuse(*(label_tab(cell, tab_top, layout.geometry.tab_width) for cell in layout.compartments)))
+    return single_solid(model.fuse(*(label_tab(cell, tab_top, layout.geometry.tab_width) for cell in layout.compartments)))
+
+
+_cached_unengraved_bin = lru_cache(maxsize=1)(_unengraved_bin)
+
+
+def build_bin(layout: BinLayout, font_path=None, *, use_body_cache=False):
+    if use_body_cache:
+        body_layout = replace(layout, compartments=tuple(replace(cell, label="") for cell in layout.compartments))
+        # Keep any triangulation and boolean side effects out of the cached shape.
+        model = deepcopy(_cached_unengraved_bin(body_layout))
+    else:
+        model = _unengraved_bin(layout)
+    tab_top = layout.top - TAB_CLEARANCE
     pockets, inlays = [], []
     if any(cell.label for cell in layout.compartments):
         font_name, font = label_font(font_path)
@@ -199,7 +215,8 @@ def build_bin(layout: BinLayout, font_path=None):
 
 
 def render(layout, mode, output, font_path=None):
-    model, inlay = build_bin(layout, font_path)
+    # Export directly from the design so preview tessellation cannot affect the output.
+    model, inlay = build_bin(layout, font_path, use_body_cache=mode == "preview")
     if mode != "inlay":
         cad.export_stl(model, output, tolerance=0.02 if mode == "preview" else 0.01, angular_tolerance=0.2)
         return

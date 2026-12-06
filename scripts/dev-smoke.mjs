@@ -36,6 +36,30 @@ function closedMeshVolume(stl) {
   return volume;
 }
 
+function frontWallAtHeight(stl, z) {
+  const view = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
+  let front = Infinity;
+  for (let facet = 84; facet < stl.byteLength; facet += 50) {
+    for (let i = 0; i < 3; i += 1) {
+      const a = facet + 12 + 12 * i;
+      const b = facet + 12 + 12 * ((i + 1) % 3);
+      const az = view.getFloat32(a + 8, true);
+      const bz = view.getFloat32(b + 8, true);
+      if (z < Math.min(az, bz) || z >= Math.max(az, bz)) continue;
+      const ay = view.getFloat32(a + 4, true);
+      const by = view.getFloat32(b + 4, true);
+      front = Math.min(front, ay + (by - ay) * (z - az) / (bz - az));
+    }
+  }
+  return front;
+}
+
+function assertFlushStackingLip(stl) {
+  // The default six-unit bin joins the straight wall to its stacking lip at 42 mm.
+  const step = Math.abs(frontWallAtHeight(stl, 41.99) - frontWallAtHeight(stl, 42.01));
+  assert.ok(step < 0.002, `Expected a flush stacking lip, found a ${step.toFixed(4)} mm step`);
+}
+
 // Exercise the actual Cloudflare/Vite configuration. The general UI smoke
 // runner intentionally omits the Worker and cannot catch its HTML CSP errors.
 let server;
@@ -185,30 +209,33 @@ try {
   const labelTab = page.getByRole("combobox", { name: "Label tab", exact: true });
   assert.equal(await labelTab.inputValue(), "Auto");
   await panelStatus.waitFor({ timeout: 60_000 });
-  const previewVolume = async () => closedMeshVolume(Uint8Array.from(await page.evaluate(() =>
-    Array.from(globalThis.gridfinityPreview))));
-  const exportVolume = async () => {
+  const previewStl = async () => Uint8Array.from(await page.evaluate(() => Array.from(globalThis.gridfinityPreview)));
+  const exportStl = async () => {
     const stl = page.waitForEvent("download", { timeout: 60_000 });
     await page.getByRole("button", { name: "Export STL", exact: true }).click();
-    return closedMeshVolume(await readFile(await (await stl).path()));
+    return readFile(await (await stl).path());
   };
-  const autoPreviewVolume = await previewVolume();
-  const autoExportVolume = await exportVolume();
+  const autoPreview = await previewStl();
+  const autoExport = await exportStl();
+  const autoPreviewVolume = closedMeshVolume(autoPreview);
+  const autoExportVolume = closedMeshVolume(autoExport);
+  assertFlushStackingLip(autoPreview);
+  assertFlushStackingLip(autoExport);
   await labelTab.selectOption("None");
   await panelStatus.waitFor({ timeout: 60_000 });
-  assert.ok(autoPreviewVolume > (await previewVolume()) + 100, "Auto must add a label tab to the 2×1 preview");
-  assert.ok(autoExportVolume > (await exportVolume()) + 100, "Auto must add a label tab to the 2×1 exported STL");
+  assert.ok(autoPreviewVolume > closedMeshVolume(await previewStl()) + 100, "Auto must add a label tab to the 2×1 preview");
+  assert.ok(autoExportVolume > closedMeshVolume(await exportStl()) + 100, "Auto must add a label tab to the 2×1 exported STL");
   await labelTab.selectOption("Auto");
-  console.log("ok - Gridfinity 2×1 Auto label tab adds solid geometry to closed preview and export meshes");
+  console.log("ok - Gridfinity 2×1 preview and export have a solid Auto label tab and a flush stacking lip");
 
   await page.getByRole("textbox", { name: "Height", exact: true }).fill("1.5");
   await panelStatus.waitFor({ timeout: 60_000 });
-  assert.ok((await exportVolume()) < autoExportVolume, "The shallow 1.5-unit bin must still export");
+  assert.ok(closedMeshVolume(await exportStl()) < autoExportVolume, "The shallow 1.5-unit bin must still export");
   await page.getByRole("button", { name: "Reset parameters", exact: true }).click();
 
   await page.getByRole("button", { name: "Lite Bins", exact: true }).click();
   await panelStatus.waitFor({ timeout: 60_000 });
-  assert.ok((await exportVolume()) > 0, "The default Lite Bin STL must enclose a volume");
+  assert.ok(closedMeshVolume(await exportStl()) > 0, "The default Lite Bin STL must enclose a volume");
   console.log("ok - Gridfinity shallow Bins and default Lite Bins export closed meshes");
 
   await page.getByRole("button", { name: "Labelled Bins", exact: true }).click();

@@ -23,7 +23,7 @@ describe("focused CAD editors", () => {
   it("opens editable copies of the reference screw and insert layouts", async () => {
     const engine = vi.mocked(runPythonCad);
     renderWithUi(<ParametricCadEditor kind="gridfinity" />);
-    await userEvent.click(screen.getByRole("button", { name: /Labelled bins & trays/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Labelled Bins", exact: true }));
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "New design from preset" }), "screw-M2.5");
 
     expect(screen.getByRole("textbox", { name: "Design name" })).toHaveValue("M2.5 socket-head screws");
@@ -53,6 +53,33 @@ describe("focused CAD editors", () => {
     expect(within(screen.getByRole("group", { name: "Row 1 (front)" })).getByRole("textbox", { name: "Compartment 1 label" })).toHaveValue("Short screws");
   });
 
+  it("opens Bins by default and retains the saved settings for each component", async () => {
+    localStorage.setItem("klippee.cad-editor.gridfinity-rebuilt.v1", JSON.stringify({
+      labelledBins: true,
+      modelId: "gridfinity-rebuilt-baseplate",
+      parameters: { gridx: 6 },
+    }));
+    const editor = renderWithUi(<ParametricCadEditor kind="gridfinity" />);
+    const components = within(screen.getByRole("navigation", { name: "Gridfinity Editor components" }));
+
+    expect(components.getAllByRole("button").map((option) => option.getAttribute("aria-label"))).toEqual([
+      "Bins", "Lite Bins", "Baseplates", "Labelled Bins",
+    ]);
+    expect(components.getByRole("button", { name: "Bins", exact: true })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("heading", { name: "Bins", exact: true })).toBeInTheDocument();
+    const width = () => screen.getByRole("textbox", { name: "Width", exact: true });
+    expect(width()).toHaveValue("2");
+    fireEvent.change(width(), { target: { value: "3" } });
+
+    await userEvent.click(components.getByRole("button", { name: "Baseplates", exact: true }));
+    expect(width()).toHaveValue("6");
+    editor.unmount();
+
+    renderWithUi(<ParametricCadEditor kind="gridfinity" />);
+    expect(screen.getByRole("button", { name: "Bins", exact: true })).toHaveAttribute("aria-pressed", "true");
+    expect(width()).toHaveValue("3");
+  });
+
   it("loads Gridfinity components and renders the selected parameters", async () => {
     const engine = vi.mocked(runScad);
     renderWithUi(<ParametricCadEditor kind="gridfinity" />);
@@ -60,7 +87,7 @@ describe("focused CAD editors", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Gridfinity Editor" })).toBeInTheDocument();
     expect(screen.getByText("5 pre-loaded SCAD files")).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: /Lite bin/i }));
+    await userEvent.click(screen.getByRole("button", { name: "Lite Bins", exact: true }));
     fireEvent.change(screen.getByRole("textbox", { name: /Rows/i }), { target: { value: "3" } });
 
     await screen.findByText(/Preview ready · 100 B/);
@@ -88,7 +115,7 @@ describe("focused CAD editors", () => {
     const engine = vi.mocked(runScad);
     renderWithUi(<ParametricCadEditor kind="gridfinity" />);
 
-    await userEvent.click(screen.getByRole("button", { name: /Baseplate/i }));
+    await userEvent.click(screen.getByRole("button", { name: "Baseplates", exact: true }));
     await userEvent.selectOptions(screen.getByRole("combobox", { name: /Plate style/i }), "Weighted");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: /Screw holes/i }), "Counterbore");
 

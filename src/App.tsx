@@ -110,6 +110,7 @@ function ScrollToTop() {
 
 function AppShell() {
   const { activeTab } = useAppShellContext();
+  const { key: navigationKey } = useLocation();
   const creditsActive = useMatch("/credits") !== null;
   const activePrimaryTab = creditsActive ? undefined : activeTab;
   const storageStatus = useAccountStorageStatus();
@@ -378,7 +379,7 @@ function AppShell() {
           <Route
             element={(
               <Suspense fallback={<EmptyPanel title="Preparing Gridfinity Editor" />}>
-                <ParametricCadEditor key="gridfinity" kind="gridfinity" />
+                <ParametricCadEditor key={`gridfinity-${navigationKey}`} kind="gridfinity" />
               </Suspense>
             )}
             path="/gridfinity"

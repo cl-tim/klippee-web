@@ -259,7 +259,7 @@ assert(
   "OpenSCAD to build123d conversion must reuse the validated file staging and report unsupported operations",
 );
 assert(
-  app.includes('<ParametricCadEditor key="gridfinity" kind="gridfinity" />')
+  app.includes('<ParametricCadEditor key={`gridfinity-${navigationKey}`} kind="gridfinity" />')
     && app.includes('<ParametricCadEditor key="opengrid" kind="opengrid" />')
     && app.includes('<ParametricCadEditor key="underware" kind="underware" />'),
   "Gridfinity, OpenGrid, and OpenGrid Underware routes must use the focused CAD editor",

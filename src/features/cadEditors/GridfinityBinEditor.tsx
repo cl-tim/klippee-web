@@ -219,7 +219,7 @@ function BinDesignEditor({
       <section aria-label="Labelled bin preview" className="cad-preview-panel">
         <header className="cad-preview-header gridfinity-preview-header">
           <Stack gap={4}>
-            <Title order={2}>Labelled bins &amp; trays</Title>
+            <Title order={2}>Labelled Bins</Title>
             {layout && <Text c="dimmed" size="sm">{mm(layout.width)} × {mm(layout.depth)} × {mm(layout.height)} mm including lip</Text>}
           </Stack>
           <SegmentedControl

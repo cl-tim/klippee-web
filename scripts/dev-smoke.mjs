@@ -104,15 +104,20 @@ try {
   console.log("ok - OpenGrid previews automatically, refreshes after edits, and exports STL");
 
   await page.goto(new URL("/gridfinity", baseUrl).href, { waitUntil: "commit" });
-  await page.getByRole("button", { name: /Labelled bins & trays/ }).click({ timeout: 60_000 });
+  const selectedBins = page.getByRole("button", { name: "Bins", exact: true, pressed: true });
+  await selectedBins.waitFor({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Labelled Bins", exact: true }).click();
   await page.getByText("3D preview ready", { exact: true }).waitFor({ timeout: 120_000 });
   const download = page.waitForEvent("download", { timeout: 120_000 });
   await page.getByRole("button", { name: "Export with label inlay", exact: true }).click();
   const archive = unzipSync(await readFile(await (await download).path()));
   assert.deepEqual(Object.keys(archive), ["bin.stl", "labels.stl"]);
   Object.values(archive).forEach(assertBinaryStl);
+  await page.getByRole("link", { name: "Gridfinity Editor", exact: true }).click();
+  await selectedBins.waitFor({ timeout: 60_000 });
+  await page.getByRole("status").filter({ hasText: /^Preview ready/ }).waitFor({ timeout: 120_000 });
   assert.deepEqual(errors, [], "CAD preview and export must not emit browser errors");
-  console.log("ok - Gridfinity preview and inlay ZIP run in a browser worker under CSP");
+  console.log("ok - Gridfinity opens Bins by default and renders both Bins and the Labelled Bins inlay ZIP under CSP");
 
   const inlineBlocked = await page.evaluate(() => new Promise((resolve) => {
     globalThis.__klippeeInlineProbe = false;

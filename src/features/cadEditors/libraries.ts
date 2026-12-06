@@ -181,7 +181,7 @@ const gridfinityModels: CadComponentModel[] = [
   {
     accent: "#67d8bd",
     category: "Storage",
-    description: "The upstream Gridfinity Rebuilt bin, with equal compartments, label tabs, and scooped floors.",
+    description: "Bins with equal compartments, label tabs, and scooped floors.",
     family: "Gridfinity Rebuilt",
     fields: [
       number("gridx", "Width", "Size", 2, 0.5, 16, 0.5, "Gridfinity units (42 mm each)"),
@@ -199,15 +199,15 @@ const gridfinityModels: CadComponentModel[] = [
     ],
     file: "gridfinity-rebuilt-bins.scad",
     id: "gridfinity-rebuilt-bin",
-    name: "Gridfinity Rebuilt Bin",
+    name: "Bins",
     requiredFiles: ["gridfinity-rebuilt-bins.scad", ...GRIDFINITY_SHARED_FILES],
     renderParameters: gridfinityBinParameters,
-    shortName: "Bin",
+    shortName: "Bins",
   },
   {
     accent: "#f6b94b",
     category: "Storage",
-    description: "The upstream Lite bin, which hollows out the base to save filament and print time.",
+    description: "Bins with a hollow base to save filament and print time.",
     family: "Gridfinity Rebuilt",
     fields: [
       number("gridx", "Width", "Size", 2, 0.5, 16, 0.5, "Gridfinity units (42 mm each)"),
@@ -222,15 +222,15 @@ const gridfinityModels: CadComponentModel[] = [
     ],
     file: "gridfinity-rebuilt-lite.scad",
     id: "gridfinity-rebuilt-lite-bin",
-    name: "Gridfinity Rebuilt Lite Bin",
+    name: "Lite Bins",
     requiredFiles: ["gridfinity-rebuilt-lite.scad", ...GRIDFINITY_SHARED_FILES],
     renderParameters: gridfinityBinParameters,
-    shortName: "Lite bin",
+    shortName: "Lite Bins",
   },
   {
     accent: "#71b8e8",
     category: "Foundation",
-    description: "The upstream baseplate in thin, weighted, or skeletonized styles, with magnet and screw options.",
+    description: "Thin, weighted, or skeletonized plates with magnet and screw options.",
     family: "Gridfinity Rebuilt",
     fields: [
       number("gridx", "Width", "Size", 4, 0, 16, 1, "Gridfinity units; 0 fills the drawer width below."),
@@ -244,10 +244,10 @@ const gridfinityModels: CadComponentModel[] = [
     ],
     file: "gridfinity-rebuilt-baseplate.scad",
     id: "gridfinity-rebuilt-baseplate",
-    name: "Gridfinity Rebuilt Baseplate",
+    name: "Baseplates",
     requiredFiles: ["gridfinity-rebuilt-baseplate.scad", ...GRIDFINITY_SHARED_FILES],
     renderParameters: gridfinityBaseplateParameters,
-    shortName: "Baseplate",
+    shortName: "Baseplates",
   },
 ];
 
@@ -396,7 +396,7 @@ function underwareModel(model: ExploredUnderwareModel): CadComponentModel {
 export const cadEditorLibraries: Record<CadEditorKind, CadEditorLibrary> = {
   gridfinity: {
     attribution: cadModelAttribution.gridfinity,
-    description: "Generate accurate bins and baseplates with the Gridfinity Rebuilt OpenSCAD models.",
+    description: "Generate bins, baseplates, and custom labelled trays.",
     id: "gridfinity",
     models: gridfinityModels,
     sourceFiles: [

@@ -45,7 +45,10 @@ current browser.
 
 ## Design labelled Gridfinity bins and trays
 
-Open **Gridfinity Editor → Labelled bins & trays**. Use one compartment for a
+Gridfinity Editor opens **Bins** by default. The component list also offers
+**Lite Bins**, **Baseplates**, and **Labelled Bins**.
+
+Open **Gridfinity Editor → Labelled Bins**. Use one compartment for a
 standalone bin, or add compartments and rows for a tray that prints as one
 piece. **New design** gives each printable bin or tray its own name, dimensions
 and labels. Designs are saved in the current browser.

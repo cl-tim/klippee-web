@@ -6,7 +6,7 @@ import {
   Search,
 } from "lucide-react";
 import { Accordion, Badge, Button, Group, Stack, Text, TextInput, Title, UnstyledButton } from "@mantine/core";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { formatBytes } from "../../app/format";
 import { downloadBlob } from "../../rendering";
 import { runScad, type CadRenderResult, type ScadRequest } from "../cad/browserCad";
@@ -24,10 +24,12 @@ import { GridfinityBinEditor } from "./GridfinityBinEditor";
 import { HelpRow } from "../../components/FieldHelp";
 import type { ParameterField, ParameterValue } from "./underwareModels";
 
+type ParameterValues = Record<string, ParameterValue>;
+
 type StoredEditorState = {
-  labelledBins?: boolean;
   modelId?: string;
-  parameters?: Record<string, ParameterValue>;
+  parameters?: ParameterValues;
+  parametersByModel?: Record<string, ParameterValues>;
 };
 
 function loadStoredState(kind: CadEditorKind): StoredEditorState {
@@ -38,23 +40,60 @@ function loadStoredState(kind: CadEditorKind): StoredEditorState {
   }
 }
 
+function ComponentOption({ name, description, accent, selected, onSelect }: {
+  name: string;
+  description: string;
+  accent: string;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const descriptionId = useId();
+  return (
+    <UnstyledButton
+      aria-describedby={descriptionId}
+      aria-label={name}
+      aria-pressed={selected}
+      className={selected ? "is-active" : ""}
+      onClick={onSelect}
+      p="sm"
+      bg={selected ? "var(--accent-soft)" : "transparent"}
+      style={{ display: "flex", gap: 10, width: "100%", minHeight: 64, borderRadius: "var(--mantine-radius-md)" }}
+      type="button"
+    >
+      <span aria-hidden="true" style={{ "--cad-model-accent": accent } as CSSProperties}>{name.slice(0, 1)}</span>
+      <Stack align="flex-start" gap={0} style={{ flex: 1, minWidth: 0 }}>
+        <Text fw={600} size="sm">{name}</Text>
+        <Text id={descriptionId} c="dimmed" size="xs" lineClamp={2}>{description}</Text>
+      </Stack>
+      {selected && <Check aria-hidden="true" size={15} />}
+    </UnstyledButton>
+  );
+}
+
 export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
   const library = cadEditorLibraries[kind];
+  const isGridfinity = kind === "gridfinity";
   const initialState = useMemo(() => loadStoredState(kind), [kind]);
-  const initialModel = library.models.find((model) => model.id === initialState.modelId) ?? library.models[0];
-  const [labelledBins, setLabelledBins] = useState(kind === "gridfinity" && initialState.labelledBins === true);
+  const initialModel = (isGridfinity ? undefined : library.models.find((model) => model.id === initialState.modelId))
+    ?? library.models[0];
+  const [labelledBins, setLabelledBins] = useState(false);
   const [modelId, setModelId] = useState(initialModel.id);
-  const [parameters, setParameters] = useState<Record<string, ParameterValue>>(() => ({
-    ...defaultValuesFor(initialModel),
-    ...initialState.parameters,
-    ...initialModel.fixedValues,
-  }));
+  const [parametersByModel, setParametersByModel] = useState<Record<string, ParameterValues>>(() => {
+    const { modelId: savedId, parameters: savedParameters, parametersByModel: savedDrafts } = initialState;
+    const legacyDraft = savedId && savedParameters ? { [savedId]: savedParameters } : {};
+    const drafts = isGridfinity ? { ...legacyDraft, ...savedDrafts } : legacyDraft;
+    return {
+      ...drafts,
+      [initialModel.id]: { ...defaultValuesFor(initialModel), ...drafts[initialModel.id], ...initialModel.fixedValues },
+    };
+  });
   const [filter, setFilter] = useState("");
   const [exporting, setExporting] = useState(false);
   const [exportStatus, setExportStatus] = useState("");
   const [exportError, setExportError] = useState("");
   const requestControllerRef = useRef<AbortController | null>(null);
   const model = library.models.find((candidate) => candidate.id === modelId) ?? library.models[0];
+  const parameters = parametersByModel[model.id];
 
   const request = useMemo<ScadRequest>(() => ({
     files: model.requiredFiles
@@ -76,11 +115,12 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(library.storageKey, JSON.stringify({ labelledBins, modelId, parameters }));
+      const state = isGridfinity ? { parametersByModel } : { modelId, parameters };
+      localStorage.setItem(library.storageKey, JSON.stringify(state));
     } catch {
       // Rendering remains available when browser storage is disabled.
     }
-  }, [labelledBins, library.storageKey, modelId, parameters]);
+  }, [isGridfinity, library.storageKey, modelId, parameters, parametersByModel]);
 
   const groups = useMemo(() => {
     const grouped = new Map<string, ParameterField[]>();
@@ -103,30 +143,41 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
   const modelGroups = useMemo(() => {
     const grouped = new Map<string, CadComponentModel[]>();
     for (const candidate of visibleModels) {
-      const label = [candidate.family, candidate.category].filter(Boolean).join(" · ");
+      const label = isGridfinity ? "" : [candidate.family, candidate.category].filter(Boolean).join(" · ");
       grouped.set(label, [...(grouped.get(label) ?? []), candidate]);
     }
     return [...grouped.entries()];
-  }, [visibleModels]);
+  }, [isGridfinity, visibleModels]);
 
   function chooseModel(nextModel: CadComponentModel) {
+    if (isGridfinity && !labelledBins && nextModel.id === model.id) return;
     requestControllerRef.current?.abort();
     setLabelledBins(false);
     setModelId(nextModel.id);
-    setParameters(defaultValuesFor(nextModel));
+    setParametersByModel((current) => ({
+      ...(isGridfinity ? current : {}),
+      [nextModel.id]: {
+        ...defaultValuesFor(nextModel),
+        ...(isGridfinity ? current[nextModel.id] : undefined),
+        ...nextModel.fixedValues,
+      },
+    }));
     setExportStatus("");
     setExportError("");
   }
 
   function changeParameter(key: string, value: ParameterValue) {
-    setParameters((current) => current[key] === value ? current : { ...current, [key]: value });
+    setParametersByModel((current) => current[model.id][key] === value ? current : {
+      ...current,
+      [model.id]: { ...current[model.id], [key]: value },
+    });
     setExportStatus("");
     setExportError("");
   }
 
   function reset() {
     requestControllerRef.current?.abort();
-    setParameters(defaultValuesFor(model));
+    setParametersByModel((current) => ({ ...current, [model.id]: defaultValuesFor(model) }));
     setExportError("");
     setExportStatus("");
   }
@@ -156,70 +207,53 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
     }
   }
 
-  const showLabelledBins = kind === "gridfinity"
-    && "labelled bins & trays gridfinity compartments hardware".includes(filter.trim().toLowerCase());
-
   return (
     <section aria-label={library.title} className="cad-editor-workspace">
       <aside aria-label="Component library" className="cad-component-panel">
         <header className="cad-editor-title">
           <HelpRow label={library.title} help={library.description}><Title order={1}>{library.title}</Title></HelpRow>
         </header>
-        <TextInput
-          aria-label="Search components"
-          leftSection={<Search aria-hidden="true" size={16} />}
-          mx={14}
-          my={12}
-          onChange={(event) => setFilter(event.target.value)}
-          placeholder="Search components"
-          type="search"
-          value={filter}
-        />
+        {!isGridfinity && (
+          <TextInput
+            aria-label="Search components"
+            leftSection={<Search aria-hidden="true" size={16} />}
+            mx={14}
+            my={12}
+            onChange={(event) => setFilter(event.target.value)}
+            placeholder="Search components"
+            type="search"
+            value={filter}
+          />
+        )}
         <nav aria-label={`${library.title} components`} className="cad-component-list">
-          {showLabelledBins && (
-            <section>
-              <UnstyledButton
-                aria-pressed={labelledBins}
-                className={labelledBins ? "is-active" : ""}
-                onClick={() => {
-                  requestControllerRef.current?.abort();
-                  setLabelledBins(true);
-                }}
-                type="button"
-              >
-                <span aria-hidden="true" style={{ "--cad-model-accent": "var(--primary)" } as CSSProperties}>L</span>
-                <span><strong>Labelled bins &amp; trays</strong><small>Custom compartments, scoops, and engraved labels.</small></span>
-                {labelledBins && <Check aria-hidden="true" size={15} />}
-              </UnstyledButton>
-            </section>
-          )}
           {modelGroups.map(([group, models]) => (
             <section key={group}>
-              <Text className="cad-component-group" fw={600} size="sm">{group}</Text>
+              {group && <Text className="cad-component-group" fw={600} size="sm">{group}</Text>}
               {models.map((candidate) => (
-                <UnstyledButton
-                  aria-pressed={!labelledBins && candidate.id === model.id}
-                  className={!labelledBins && candidate.id === model.id ? "is-active" : ""}
+                <ComponentOption
+                  accent={candidate.accent}
+                  description={candidate.description}
                   key={candidate.id}
-                  onClick={() => chooseModel(candidate)}
-                  p="sm"
-                  bg={!labelledBins && candidate.id === model.id ? "var(--accent-soft)" : "transparent"}
-                  style={{ display: "flex", gap: 10, width: "100%", minHeight: 64, borderRadius: "var(--mantine-radius-md)" }}
-                  type="button"
-                >
-                  <span className="cad-model-accent" style={{ "--cad-model-accent": candidate.accent } as CSSProperties}>
-                    {candidate.shortName.slice(0, 1)}
-                  </span>
-                  <Stack align="flex-start" gap={0} style={{ flex: 1, minWidth: 0 }}>
-                    <Text fw={600} size="sm">{candidate.shortName}</Text>
-                    <Text c="dimmed" size="xs" lineClamp={2}>{candidate.description}</Text>
-                  </Stack>
-                  {!labelledBins && candidate.id === model.id ? <Check aria-hidden="true" size={15} /> : null}
-                </UnstyledButton>
+                  name={candidate.shortName}
+                  onSelect={() => chooseModel(candidate)}
+                  selected={!labelledBins && candidate.id === model.id}
+                />
               ))}
+              {isGridfinity && (
+                <ComponentOption
+                  accent="var(--primary)"
+                  description="Custom compartments, scoops, and engraved labels."
+                  name="Labelled Bins"
+                  onSelect={() => {
+                    requestControllerRef.current?.abort();
+                    setLabelledBins(true);
+                  }}
+                  selected={labelledBins}
+                />
+              )}
             </section>
           ))}
-          {!visibleModels.length && !showLabelledBins ? <Text className="cad-empty-search" c="dimmed">No matching components.</Text> : null}
+          {!visibleModels.length && <Text className="cad-empty-search" c="dimmed">No matching components.</Text>}
         </nav>
         <footer className="cad-editor-attribution">
           <span>

@@ -48,6 +48,8 @@ Important sync behaviour:
 - The managed timer is check-only; it never applies drafts or changes cloud
   state.
 
+For stock QIDI Plus4 firmware maintenance, see the
+[HLAB firmware fixes and rollback guide](https://cl-tim.github.io/hlab/reference/stock-fixes/).
 
 ## Edit in a desktop IDE
 

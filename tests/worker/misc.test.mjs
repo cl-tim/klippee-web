@@ -96,72 +96,13 @@ describe("worker API smoke: misc", () => {
     assert.deepEqual(await response.json(), { error: "Not found" });
   });
 
-  it("serves stateless CAD without forwarding authentication", async () => {
-    const forwarded = [];
-    const tempMf = new Miniflare({
-      compatibilityDate: "2026-05-12",
-      bindings: {
-        APP_ORIGIN: WORKER_ORIGIN,
-        CAD_API_BASE: "https://cad.example",
-        SESSION_SECRET,
-      },
-      d1Databases: { DB: "klippee-cad-proxy-test" },
-      modules: true,
-      outboundService(request) {
-        forwarded.push(request);
-        if (new URL(request.url).pathname === "/api/fail") {
-          return Response.json({ detail: "internal container path: /srv/cad/private.py" }, { status: 500 });
-        }
-        return Response.json({ ok: true, storage: "none" });
-      },
-      r2Buckets: { BLOBS: "klippee-cad-proxy-blobs" },
-      scriptPath: "dist/klippee/index.js",
-    });
-
-    try {
-      const response = await tempMf.dispatchFetch(new URL("/api/cad/health", WORKER_ORIGIN), {
-        headers: {
-          authorization: "Bearer secret",
-          cookie: "__Host-klippee_session=session",
-          origin: WORKER_ORIGIN,
-        },
-      });
-      const body = await response.json();
-
-      assert.equal(response.status, 200);
-      assert.equal(body.storage, "none");
-      assert.equal(forwarded.length, 1);
-      assert.equal(forwarded[0].headers.get("authorization"), null);
-      assert.equal(forwarded[0].headers.get("cookie"), null);
-      assert.equal(new URL(forwarded[0].url).pathname, "/api/health");
-
-      const failed = await tempMf.dispatchFetch(new URL("/api/cad/fail", WORKER_ORIGIN));
-      assert.equal(failed.status, 503);
-      assert.deepEqual(await failed.json(), { error: "CAD service unavailable" });
-
-      const chunked = await tempMf.dispatchFetch(new URL("/api/cad/render", WORKER_ORIGIN), {
-        body: new ReadableStream({
-          start(controller) {
-            controller.enqueue(new TextEncoder().encode("{}"));
-            controller.close();
-          },
-        }),
-        duplex: "half",
-        headers: {
-          "content-type": "application/json",
-          origin: WORKER_ORIGIN,
-        },
-        method: "POST",
-      });
-      assert.equal(chunked.status, 411);
-      assert.deepEqual(await chunked.json(), { error: "CAD requests with a body require Content-Length" });
-      assert.equal(forwarded.length, 2);
-    } finally {
-      await tempMf.dispose();
-    }
+  it("does not expose the retired CAD compute API", async () => {
+    const response = await dispatch("/api/cad/health");
+    assert.equal(response.status, 404);
+    assert.deepEqual(await response.json(), { error: "Not found" });
   });
 
-  it("imports a bounded public SCAD URL without sending it to the CAD container", async () => {
+  it("imports a bounded public SCAD URL through the Worker", async () => {
     const fetched = [];
     const tempMf = new Miniflare({
       compatibilityDate: "2026-05-12",

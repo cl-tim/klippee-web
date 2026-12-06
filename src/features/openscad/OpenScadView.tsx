@@ -6,9 +6,9 @@ import { MoreActions } from "../../components/MoreActions";
 import { useAccountStorage } from "../../app/contexts/useAccountStorage";
 import { formatBytes } from "../../app/format";
 import { ParameterControl } from "../cadEditors/ParameterControl";
-import { apiError } from "../../lib/api";
 import { useFileDrop } from "../../lib/useFileDrop";
 import { downloadBlob } from "../../rendering";
+import { runPythonCad, runScad, type CadRenderResult } from "../cad/browserCad";
 import { createDefaultOpenScadFiles } from "./defaultWorkspace";
 import { defaultOpenScadParameterValues, parseOpenScadParameters } from "./parameterParser";
 import { OpenScadViewer } from "./OpenScadViewer";
@@ -183,33 +183,28 @@ export function OpenScadView() {
     requestControllerRef.current = controller;
     setRenderingMode(mode);
     setError("");
-    setStatus(mode === "preview" ? "Generating preview on server" : "Exporting STL on server");
+    setStatus(mode === "preview" ? "Generating preview in browser" : "Exporting STL in browser");
 
     void (async () => {
       try {
-        if (currentEngine !== "openscad" && !currentFile.plan) {
-          throw new Error(`This ${cadEngineLabel(currentEngine)} file has no reconstruction plan.`);
+        let result: CadRenderResult;
+        if (currentEngine === "openscad") {
+          result = await runScad<CadRenderResult>({
+            files: files
+              .filter((file) => (file.engine ?? "openscad") === "openscad")
+              .map(({ name, source }) => ({ name, source })),
+            mainFile,
+            parameters: parameterValues,
+            mode,
+          }, controller.signal);
+        } else {
+          if (!currentFile.plan) throw new Error(`This ${cadEngineLabel(currentEngine)} file has no reconstruction plan.`);
+          result = await runPythonCad<CadRenderResult>({
+            kind: "build123d", plan: currentFile.plan, parameters: parameterValues, mode,
+          }, controller.signal);
         }
-        const endpoint = currentEngine === "openscad" ? "render" : `render-${currentEngine}`;
-        const payload = currentEngine !== "openscad"
-          ? { parameters: parameterValues, plan: currentFile.plan }
-          : {
-              files: files
-                .filter((file) => (file.engine ?? "openscad") === "openscad")
-                .map(({ name, source }) => ({ name, source })),
-              mainFile,
-              parameters: parameterValues,
-            };
-        const response = await fetch(`/api/cad/${endpoint}?mode=${mode}`, {
-          body: JSON.stringify(payload),
-          headers: { "content-type": "application/json" },
-          method: "POST",
-          signal: controller.signal,
-        });
-        if (!response.ok) throw new Error(await apiError(response, `${cadEngineLabel(currentEngine)} could not render this model.`));
-        const nextBuffer = await response.arrayBuffer();
+        const { buffer: nextBuffer, duration: nextDuration } = result;
         if (nextBuffer.byteLength < 84) throw new Error("The CAD engine returned an empty STL.");
-        const nextDuration = Number(response.headers.get("x-cad-duration-ms")) || null;
         if (mode === "preview") {
           setBuffer(nextBuffer);
           setDuration(nextDuration);
@@ -418,7 +413,6 @@ export function OpenScadView() {
             <div className="openscad-render-state">
               <Gauge size={32} />
               <Text fw={600} role="status">{status}</Text>
-              <Text c="dimmed" size="sm">Processing on server</Text>
             </div>
           ) : null}
           {buffer && stale ? <Badge className="openscad-mesh-badge is-stale">Parameters changed — refresh preview</Badge> : null}

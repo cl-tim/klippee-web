@@ -136,12 +136,12 @@ def polygonal(wire):
     return cad.Wire.make_polygon(points, close=True)
 
 
-def label_font():
+def label_font(font_path=None):
     family = "Arial" if os.name == "nt" else "Liberation Sans"
-    name, path, _ = cad.Compound.resolve_font(family, font_style=cad.FontStyle.BOLD)
+    name, path, _ = cad.Compound.resolve_font(family, font_path=font_path, font_style=cad.FontStyle.BOLD)
     font = Font_FTFont()
     if not font.Init(NCollection_String(path), 12, 96):
-        raise GridfinityDesignError("The CAD service could not load its label font.")
+        raise GridfinityDesignError("Could not load the Gridfinity label font.")
     return name, font
 
 
@@ -170,7 +170,7 @@ def label_solids(cell, tab_top, geometry: BinGeometry, font_name, font):
     return pockets, inlay
 
 
-def build_bin(layout: BinLayout):
+def build_bin(layout: BinLayout, font_path=None):
     model = bin_shell(layout)
     model = single_solid(model.cut(*(scoop_cutout(cell, layout.top, layout.geometry.scoop_radius) for cell in layout.compartments)))
     for tool in rim_cutouts(layout):
@@ -180,7 +180,7 @@ def build_bin(layout: BinLayout):
     model = single_solid(model.fuse(*(label_tab(cell, tab_top, layout.geometry.tab_width) for cell in layout.compartments)))
     pockets, inlays = [], []
     if any(cell.label for cell in layout.compartments):
-        font_name, font = label_font()
+        font_name, font = label_font(font_path)
         for cell in layout.compartments:
             if cell.label:
                 pocket, inlay = label_solids(cell, tab_top, layout.geometry, font_name, font)
@@ -198,8 +198,8 @@ def build_bin(layout: BinLayout):
     return model, combined_inlay
 
 
-def render(layout, mode, output):
-    model, inlay = build_bin(layout)
+def render(layout, mode, output, font_path=None):
+    model, inlay = build_bin(layout, font_path)
     if mode != "inlay":
         cad.export_stl(model, output, tolerance=0.02 if mode == "preview" else 0.01, angular_tolerance=0.2)
         return

@@ -1,9 +1,3 @@
-# cad_app.py relies on Depends(..., scope="function") for its admission slot;
-# the scope parameter for yield dependencies needs a recent FastAPI (verified
-# present on 0.140.x), so require at least that minor.
-fastapi>=0.165.0
-# httpx is required by fastapi.testclient.TestClient in server/tests.
-httpx==0.28.1
-uvicorn[standard]==0.54.0
-# build123d supplies the OCP 8 bindings used for CAD import and reconstruction.
+# Native dependency for the geometry regression tests. Production CAD uses
+# the browser's pinned wheels in src/features/cad/browserCadRuntime.json.
 build123d==0.13.0

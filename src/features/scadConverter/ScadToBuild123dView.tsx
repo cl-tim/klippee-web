@@ -1,12 +1,12 @@
 import { Check, Copy, Download, FileCode2, Upload, Wand2 } from "lucide-react";
 import { Badge, Button, Text, TextInput, Title } from "@mantine/core";
-import { useRef, useState, type ChangeEvent } from "react";
-import { apiError } from "../../lib/api";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useCopyFeedback } from "../../lib/useCopyFeedback";
 import { useFileDrop } from "../../lib/useFileDrop";
 import { downloadBlob } from "../../rendering";
 import { HelpRow } from "../../components/FieldHelp";
 import { Card } from "@/components/ui/card";
+import { runPythonCad, runScad } from "../cad/browserCad";
 
 const SAMPLE_SOURCE = `// Paste or drop an OpenSCAD script, then convert it.
 $fn = 48;
@@ -42,6 +42,8 @@ export function ScadToBuild123dView() {
   const [error, setError] = useState("");
   const { copied, copy } = useCopyFeedback();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const requestRef = useRef<AbortController | null>(null);
+  useEffect(() => () => requestRef.current?.abort(), []);
 
   function loadFile(file: File | undefined) {
     if (!file) return;
@@ -78,19 +80,16 @@ export function ScadToBuild123dView() {
     setConverting(true);
     setError("");
     setStatus("Flattening the script with OpenSCAD");
+    const controller = new AbortController();
+    requestRef.current = controller;
 
     void (async () => {
       try {
-        const response = await fetch("/api/cad/convert-scad", {
-          body: JSON.stringify({
-            files: [{ name: name || "model.scad", source }],
-            mainFile: name || "model.scad",
-          }),
-          headers: { "content-type": "application/json" },
-          method: "POST",
-        });
-        if (!response.ok) throw new Error(await apiError(response, "The script could not be converted."));
-        const data = await response.json() as ConversionResponse;
+        const mainFile = name || "model.scad";
+        const { csg } = await runScad<{ csg: string }>({
+          mode: "csg", files: [{ name: mainFile, source }], mainFile, parameters: {},
+        }, controller.signal);
+        const data = await runPythonCad<ConversionResponse>({ kind: "flattened", csg, mainFile }, controller.signal);
         setResult(data);
         setStatus(
           data.unsupported.length
@@ -98,11 +97,13 @@ export function ScadToBuild123dView() {
             : `Converted all ${data.nodeCount} operations`,
         );
       } catch (conversionError) {
+        if (controller.signal.aborted) return;
         setResult(null);
         setError(conversionError instanceof Error ? conversionError.message : "The script could not be converted.");
         setStatus("Conversion failed");
       } finally {
-        setConverting(false);
+        if (!controller.signal.aborted) setConverting(false);
+        if (requestRef.current === controller) requestRef.current = null;
       }
     })();
   }

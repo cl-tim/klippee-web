@@ -1,14 +1,11 @@
 # Self-hosting Klippee
 
-Run Klippee on a Linux AMD64 server with Docker Engine and Compose v2. No
-Cloudflare account, API token, D1 database, R2 bucket, or Cloudflare Container
-subscription is required. Allow at least 6 GB RAM for the two services and space
-for your configuration history and diagnostics. ARM images are not provided:
-the pinned OpenSCAD AppImage is x86_64.
+Run Klippee on a Linux AMD64 server with Docker Engine and Compose v2. Allow
+2 GB RAM for the app container and space for configuration history and
+diagnostics. The CAD tools execute in users’ browsers.
 
-This self-hosted release is experimental and supports one app instance
-and one CAD instance on one server. It runs the existing Worker in the open
-source workerd runtime using pinned Miniflare, with SQLite and blob files on a
+This experimental release supports one app instance on one server. It runs
+the Worker in the open source workerd runtime using pinned Miniflare, with SQLite and blob files on a
 local Docker volume. Miniflare is upstream development/testing software; this
 is not Cloudflare's managed production platform. Do not scale app replicas or
 share the data volume between running instances. Validate backups before
@@ -18,12 +15,9 @@ using the release for irreplaceable configurations.
 
 Download `compose.yaml`, `default.env.example` and `SHA256SUMS` from the same `selfhost-v*`
 [GitHub release](https://github.com/cl-tim/klippee-web/releases) into an empty
-directory. The app and CAD images are pulled from GitHub Container Registry
-(GHCR); no GitHub login, compiler or source checkout is needed.
-
-Registry installation starts with `selfhost-v0.1.4` when that release is
-published. `selfhost-v0.1.3` provides image archives only; use its own Compose
-file and the [offline installation](#offline-installation) steps.
+directory. Docker pulls the app image from GitHub Container Registry (GHCR).
+For earlier releases with a separate CAD image, use the Compose file and guide
+bundled with that release. This includes the archive-only `selfhost-v0.1.3`.
 
 ```sh
 cp default.env.example .env
@@ -48,7 +42,7 @@ https://klippee.example.com/api/auth/github/callback
 https://klippee.example.com/api/auth/discord/callback
 ```
 
-Then start the services:
+Then start the app:
 
 ```sh
 grep -E '  (compose\.yaml|default\.env\.example)$' SHA256SUMS | sha256sum --check
@@ -58,10 +52,7 @@ docker compose ps
 docker compose logs --tail 100 app
 ```
 
-Both images use the same exact release tag:
-
-- `ghcr.io/cl-tim/klippee:selfhost-v<version>`
-- `ghcr.io/cl-tim/klippee-cad:selfhost-v<version>`
+The image is `ghcr.io/cl-tim/klippee:selfhost-v<version>`.
 
 The supplied Compose file pins a version rather than `latest` and has no build
 instructions. Keep `KLIPPEE_VERSION` on a published release. A missing tag or
@@ -69,22 +60,16 @@ an access error stops installation instead of starting a local build.
 
 ### Offline installation
 
-On a connected machine, also download `klippee-app-linux-amd64.tar.gz` and
-`klippee-cad-linux-amd64.tar.gz` from the same release. Transfer the release
-files to the server, configure `.env` as above, then run:
+On a connected machine, also download `klippee-app-linux-amd64.tar.gz` from
+the same release. Transfer the files, configure `.env`, then load the image.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
 docker image load --input klippee-app-linux-amd64.tar.gz
-docker image load --input klippee-cad-linux-amd64.tar.gz
 docker compose up -d --no-build --pull never
 ```
 
-New archives retain the GHCR image names and tags. For an older archive-only
-release, keep its bundled Compose file, which uses the original local image
-names. To use those older archives with a newer Compose file, set
-`KLIPPEE_IMAGE=klippee`, `KLIPPEE_CAD_IMAGE=klippee-cad` and the matching
-`KLIPPEE_VERSION` in `.env`.
+The archive retains the GHCR image name and tag.
 
 The app applies pending migrations transactionally before listening. Existing
 data survives container recreation. Local mode opens a single empty workspace
@@ -109,22 +94,20 @@ klippee.example.com {
 Preserve the original `Host` header so it matches `APP_ORIGIN`. Use HTTPS to
 protect printer credentials and browser sessions in transit. Forward `Origin`
 and `Cookie` headers unchanged. Configure
-your proxy's upload limit for at least 64 MiB and its timeout for CAD jobs
-(at least 180 seconds). If your proxy runs in Docker, connect it to the app's
-network and proxy to `app:8080`; do not expose the CAD service or runtime
-inspector. Configure the network in a Compose override appropriate to your
-proxy. No Docker socket is mounted in either service.
+your proxy's upload limit for at least 64 MiB. If your proxy runs in Docker,
+connect it to the app’s network and proxy to `app:8080`. Use a Compose override
+for the proxy network.
 
 Per-account and per-printer upload limits work normally. Anonymous rate limits
 use the transport peer, so visitors behind one reverse proxy share that proxy's
 limits. Add per-client rate limits at your HTTPS proxy when serving many users.
 Caller-supplied Cloudflare and forwarded-IP headers are not trusted.
 
-Check storage and CAD health through the app:
+Use the app to check storage and browser CAD assets.
 
 ```sh
 curl --fail https://klippee.example.com/api/health
-curl --fail https://klippee.example.com/api/cad/health
+curl --fail --head https://klippee.example.com/cad-runtime/openscad.wasm
 ```
 
 Link printers and OrcaSlicer to **your instance's URL**. Generated setup commands
@@ -140,24 +123,23 @@ it as above, then run:
 
 ```sh
 docker compose -f compose.yaml -f compose.build.yaml build --pull app
-docker compose -f compose.yaml -f compose.build.yaml build --pull cad
 docker compose -f compose.yaml -f compose.build.yaml up -d --no-build --pull never
 ```
 
 Use both `-f` options for subsequent Compose commands on this installation.
-The build override names the images `klippee-local:build` and
-`klippee-cad-local:build`, keeping local builds separate from release tags.
+The build override tags the image `klippee-local:build`.
 
 The Docker build uses explicit source paths, never copies `.env`, `.dev.vars`,
 local printer captures, or Git history, and installs npm dependencies with the
-lockfile. CAD engines and model libraries are pinned in `Dockerfile.cad`.
+lockfile. Browser CAD runtime versions and checksums are pinned in
+`src/features/cad/browserCadRuntime.json` and the Pyodide lockfile.
 The application image contains only compiled frontend/Worker output, runtime
 dependencies, migrations, the standalone runner, and license notices. It does
 not contain the generated Cloudflare deployment config or `.dev.vars`.
 
 ## Backup, upgrade and restore
 
-Stop both services and back up the **entire** named data volume, plus `.env`
+Stop the app and back up the **entire** named data volume, plus `.env`
 stored separately as a secret. For a default Compose project named `klippee`:
 
 ```sh
@@ -178,18 +160,19 @@ file, environment template and checksum file from that release. Keep your
 configured `.env`, merge any new settings from `default.env.example`, and retain
 your `SESSION_SECRET`.
 
-When switching from archive-only local images to GHCR, remove local
-`KLIPPEE_IMAGE` and `KLIPPEE_CAD_IMAGE` overrides from `.env` so the GHCR defaults
-apply. Verify the new installation files, then pull both images:
+Remove any retired `KLIPPEE_CAD_IMAGE` setting. If migrating from an archive
+with a local image name, remove its `KLIPPEE_IMAGE` override to use GHCR.
+Verify the new files, pull the app image, and remove the old CAD container
+from the same Compose project.
 
 ```sh
 grep -E '  (compose\.yaml|default\.env\.example)$' SHA256SUMS | sha256sum --check
 docker compose --parallel 1 pull
-docker compose up -d --no-build
+docker compose up -d --no-build --remove-orphans
 ```
 
-For an offline upgrade, use the matching image archives and the offline
-installation steps instead. Keep the same Compose project/directory name so
+For an offline upgrade, use the matching app image archive and add `--remove-orphans` to the offline
+installation command. Keep the same Compose project/directory name so
 the installation continues to use its existing data volume.
 
 Migrations run once on startup. A downgrade may require restoring the old
@@ -208,23 +191,21 @@ include noncommercial terms. See [notices](https://github.com/cl-tim/klippee-web
 
 Maintainers publish releases by pushing a reviewed `selfhost-v<version>` tag
 after the publication check and `npm run check` pass. The workflow runs its
-checks sequentially, builds the app and CAD images in sequence, and tests the
-pair through Compose before pushing those same images. It authenticates with
-the repository's `GITHUB_TOKEN` and `packages: write`; no separate registry
-secret is needed. Both packages carry the source repository and revision labels.
+checks sequentially, builds the app image, and tests it through Compose before
+pushing it. It authenticates with the repository's `GITHUB_TOKEN` and
+`packages: write`. The image carries source repository and revision labels.
 
 GitHub makes newly created packages private by default. On the first release:
 
-1. Wait for both images to be pushed. The anonymous-access check will stop
-   the job if either package is private.
+1. Wait for the app image to be pushed. The anonymous-access check stops
+   the job if the package is private.
 2. Open [your packages](https://github.com/cl-tim?tab=packages), then open
-   `klippee` and `klippee-cad`. In each package's **Package settings**, change
+   `klippee`. In **Package settings**, change
    **Visibility** to **Public** and ensure `cl-tim/klippee-web` has Actions access.
-3. Rerun the failed publish job. The workflow checks both manifests with a
+3. Rerun the failed publish job. The workflow checks the image manifest with a
    temporary, empty Docker credential configuration before publishing the
-   GitHub release and its offline archives.
+   GitHub release and its offline archive.
 
 See GitHub's [container registry documentation](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
 for package visibility and repository access settings. Users can pull public
-images without authentication. Keep the app and CAD release tags together;
-there is no automatically updated `latest` tag.
+images without authentication. Use the exact tag from the release.

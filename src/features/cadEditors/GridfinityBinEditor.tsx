@@ -1,8 +1,8 @@
 import { Alert, Button, Group, NativeSelect, NumberInput, SegmentedControl, SimpleGrid, Stack, Text, TextInput, Title } from "@mantine/core";
 import { Box, Download, Plus } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { apiError } from "../../lib/api";
 import { downloadBlob } from "../../rendering";
+import { runPythonCad, type CadRenderResult } from "../cad/browserCad";
 import { OpenScadViewer } from "../openscad/OpenScadViewer";
 import {
   gridfinityLayout, maxGridfinityCompartments, newCompartment, newGridfinityDesign, newRow,
@@ -183,7 +183,7 @@ function BinDesignEditor({
   const stale = preview && preview.payload !== payload;
 
   async function render(nextMode: RenderMode) {
-    if (!payload || activeRequest.current) return;
+    if (!layout || !payload || activeRequest.current) return;
     const controller = new AbortController();
     activeRequest.current = controller;
     setMode(nextMode);
@@ -191,16 +191,11 @@ function BinDesignEditor({
     setStatus(nextMode === "preview" ? "Generating 3D preview…" : "Preparing download…");
     if (nextMode === "preview") setView("model");
     try {
-      const response = await fetch(`/api/cad/gridfinity-bin?mode=${nextMode}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: payload,
-        signal: controller.signal,
-      });
-      if (!response.ok) throw new Error(await apiError(response, "The CAD service could not generate this bin."));
-      const buffer = await response.arrayBuffer();
+      const { buffer } = await runPythonCad<CadRenderResult>({
+        kind: "gridfinity", design: layout.payload, mode: nextMode,
+      }, controller.signal);
       if (controller.signal.aborted) return;
-      if (buffer.byteLength <= 84) throw new Error("The CAD service returned an empty model.");
+      if (buffer.byteLength <= 84) throw new Error("The browser CAD engine returned an empty model.");
       if (nextMode === "preview") {
         setPreview({ buffer, payload });
         setStatus("3D preview ready");
@@ -212,7 +207,7 @@ function BinDesignEditor({
       }
     } catch (error) {
       if (controller.signal.aborted) return;
-      setRenderError(error instanceof Error ? error.message : "The CAD service could not generate this bin.");
+      setRenderError(error instanceof Error ? error.message : "The browser could not generate this bin.");
       setStatus("");
     } finally {
       if (!controller.signal.aborted) {

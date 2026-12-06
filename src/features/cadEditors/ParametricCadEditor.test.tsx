@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { runPythonCad, runScad } from "../cad/browserCad";
 import { ParametricCadEditor } from "./ParametricCadEditor";
 import { renderWithUi } from "../../test/uiTestUtils";
 
@@ -8,24 +9,19 @@ vi.mock("../openscad/OpenScadViewer", () => ({
   OpenScadViewer: () => <div aria-label="Mock CAD preview" />,
 }));
 
-function stlResponse() {
-  return new Response(new Uint8Array(100), {
-    headers: {
-      "content-type": "model/stl",
-      "x-cad-duration-ms": "125",
-    },
-    status: 200,
-  });
-}
+vi.mock("../cad/browserCad", () => ({ runPythonCad: vi.fn(), runScad: vi.fn() }));
+
+const renderResult = { buffer: new ArrayBuffer(100), duration: 125 };
 
 describe("focused CAD editors", () => {
   beforeEach(() => {
     localStorage.clear();
+    vi.mocked(runPythonCad).mockReset().mockResolvedValue(renderResult);
+    vi.mocked(runScad).mockReset().mockResolvedValue(renderResult);
   });
 
   it("opens editable copies of the reference screw and insert layouts", async () => {
-    const fetchMock = vi.fn<typeof fetch>(async () => stlResponse());
-    vi.stubGlobal("fetch", fetchMock);
+    const engine = vi.mocked(runPythonCad);
     renderWithUi(<ParametricCadEditor kind="gridfinity" />);
     await userEvent.click(screen.getByRole("button", { name: /Labelled bins & trays/ }));
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "New design from preset" }), "screw-M2.5");
@@ -39,8 +35,10 @@ describe("focused CAD editors", () => {
     fireEvent.change(frontRow.getByRole("textbox", { name: "Compartment 1 label" }), { target: { value: "Short screws" } });
     expect(frontRow.getByRole("textbox", { name: "Row depth (mm)" })).toHaveAttribute("placeholder", "Auto · 50.55");
     await userEvent.click(screen.getByRole("button", { name: "Generate 3D preview" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    const payload = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    await waitFor(() => expect(engine).toHaveBeenCalledTimes(1));
+    const [request] = engine.mock.calls[0];
+    if (request.kind !== "gridfinity") throw new Error("Expected a Gridfinity request");
+    const payload = request.design as { rows: Array<{ depth: number; compartments: Array<{ label: string }> }> };
     expect(payload).toMatchObject({ x: 3, y: 4, z: 4, geometry: { tabWidth: 9, scoopRadius: 10, labelHeight: 4.5 } });
     expect(payload.rows[0].depth).toBeCloseTo(50.55, 8);
     expect(payload.rows[0].compartments[0].label).toBe("Short screws");
@@ -57,8 +55,7 @@ describe("focused CAD editors", () => {
   });
 
   it("loads Gridfinity components and renders the selected parameters", async () => {
-    const fetchMock = vi.fn(async () => stlResponse());
-    vi.stubGlobal("fetch", fetchMock);
+    const engine = vi.mocked(runScad);
     renderWithUi(<ParametricCadEditor kind="gridfinity" />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Gridfinity Editor" })).toBeInTheDocument();
@@ -68,13 +65,8 @@ describe("focused CAD editors", () => {
     fireEvent.change(screen.getByRole("textbox", { name: /Rows/i }), { target: { value: "3" } });
     await userEvent.click(screen.getByRole("button", { name: "Generate preview" }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    const [, init] = fetchMock.mock.calls[0];
-    const payload = JSON.parse(String(init?.body)) as {
-      files: Array<{ name: string }>;
-      mainFile: string;
-      parameters: Record<string, unknown>;
-    };
+    await waitFor(() => expect(engine).toHaveBeenCalledTimes(1));
+    const [payload] = engine.mock.calls[0];
     expect(payload.files.map((file) => file.name)).toEqual([
       "gridfinity-rebuilt-lite.scad",
       "gridfinity-rebuilt-utility.scad",
@@ -96,8 +88,7 @@ describe("focused CAD editors", () => {
   });
 
   it("maps Gridfinity baseplate style labels back to their upstream integers", async () => {
-    const fetchMock = vi.fn(async () => stlResponse());
-    vi.stubGlobal("fetch", fetchMock);
+    const engine = vi.mocked(runScad);
     renderWithUi(<ParametricCadEditor kind="gridfinity" />);
 
     await userEvent.click(screen.getByRole("button", { name: /Baseplate/i }));
@@ -105,13 +96,8 @@ describe("focused CAD editors", () => {
     await userEvent.selectOptions(screen.getByRole("combobox", { name: /Screw holes/i }), "Counterbore");
     await userEvent.click(screen.getByRole("button", { name: "Generate preview" }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    const [, init] = fetchMock.mock.calls[0];
-    const payload = JSON.parse(String(init?.body)) as {
-      files: Array<{ name: string }>;
-      mainFile: string;
-      parameters: Record<string, unknown>;
-    };
+    await waitFor(() => expect(engine).toHaveBeenCalledTimes(1));
+    const [payload] = engine.mock.calls[0];
     expect(payload.files.map((file) => file.name)).toEqual([
       "gridfinity-rebuilt-baseplate.scad",
       "gridfinity-rebuilt-utility.scad",
@@ -128,8 +114,7 @@ describe("focused CAD editors", () => {
   });
 
   it("uses the supplied openGrid generator for Lite, Full, and fill-space tiles", async () => {
-    const fetchMock = vi.fn(async () => stlResponse());
-    vi.stubGlobal("fetch", fetchMock);
+    const engine = vi.mocked(runScad);
     renderWithUi(<ParametricCadEditor kind="opengrid" />);
 
     expect(screen.getByRole("heading", { level: 1, name: "OpenGrid Editor" })).toBeInTheDocument();
@@ -143,13 +128,8 @@ describe("focused CAD editors", () => {
     fireEvent.change(screen.getByRole("textbox", { name: /Width/i }), { target: { value: "3" } });
     await userEvent.click(screen.getByRole("button", { name: "Generate preview" }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    const [, init] = fetchMock.mock.calls[0];
-    const payload = JSON.parse(String(init?.body)) as {
-      files: Array<{ name: string }>;
-      mainFile: string;
-      parameters: Record<string, unknown>;
-    };
+    await waitFor(() => expect(engine).toHaveBeenCalledTimes(1));
+    const [payload] = engine.mock.calls[0];
     expect(payload.files.map((file) => file.name)).toEqual(["openGrid.scad"]);
     expect(payload.mainFile).toBe("openGrid.scad");
     expect(payload.parameters).toMatchObject({

@@ -5,7 +5,7 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
 
 export default [
-  { ignores: [".claude", ".venv", "artifacts", "dist", "output", "public/vendor", "src/features/openscad/vendor", "site", "worker-configuration.d.ts"] },
+  { ignores: [".claude", ".venv", "artifacts", "dist", "output", "public/cad-runtime", "public/vendor", "src/features/openscad/vendor", "site", "worker-configuration.d.ts"] },
   js.configs.recommended,
   {
     files: ["scripts/**/*.mjs", "tests/**/*.mjs"],

@@ -6,8 +6,8 @@ import { join, resolve, sep } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { requestLocalApp } from "./self-host-smoke-http.mjs";
 
-const [appImage, cadImage] = process.argv.slice(2);
-assert.ok(appImage && cadImage, "Usage: node scripts/self-host-container-smoke.mjs <app-image> <cad-image>");
+const [appImage] = process.argv.slice(2);
+assert.ok(appImage, "Usage: node scripts/self-host-container-smoke.mjs <app-image>");
 const directory = await mkdtemp(join(tmpdir(), "klippee-container-smoke-"));
 const project = `klippee-smoke-${process.pid}`;
 const port = Number(process.env.KLIPPEE_CONTAINER_SMOKE_PORT ?? 4189);
@@ -18,8 +18,6 @@ const splitImage = (value) => {
   return [value.slice(0, index), value.slice(index + 1)];
 };
 const [appName, tag] = splitImage(appImage);
-const [cadName, cadTag] = splitImage(cadImage);
-assert.equal(cadTag, tag, "Use matching app and CAD tags");
 const compose = (...args) => execFileSync("docker", ["compose", "--project-name", project, "--project-directory", directory, "-f", join(directory, "compose.yaml"), ...args], {
   stdio: "inherit", timeout: 240_000,
 });
@@ -29,7 +27,7 @@ try {
     "APP_ORIGIN=https://klippee.example.com",
     "AUTH_MODE=local",
     "SESSION_SECRET=container-smoke-only-0123456789abcdef0123456789abcdef",
-    `KLIPPEE_IMAGE=${appName}`, `KLIPPEE_CAD_IMAGE=${cadName}`, `KLIPPEE_VERSION=${tag}`, `KLIPPEE_PORT=${port}`,
+    `KLIPPEE_IMAGE=${appName}`, `KLIPPEE_VERSION=${tag}`, `KLIPPEE_PORT=${port}`,
   ].join("\n") + "\n", { mode: 0o600 });
   compose("up", "--detach", "--no-build", "--pull", "never", "--wait", "--wait-timeout", "180");
   const request = async (path, options) => {
@@ -41,21 +39,14 @@ try {
     return response;
   };
   assert.equal((await (await request("/api/health")).json()).ok, true);
-  assert.equal((await (await request("/api/cad/health")).json()).ok, true);
   const html = await request("/printers");
   assert.match(await html.text(), /<div id="root">/);
   assert.match(html.headers.get("content-security-policy"), /nonce-/);
   assert.equal((await (await request("/api/auth/me")).json()).user.mode, "local");
-  console.log("ok - Local workspace opens without OAuth credentials, and storage, frontend and CAD are healthy");
-  const render = await request("/api/cad/render?mode=preview", {
-    method: "POST",
-    headers: { "content-type": "application/json", origin: "https://klippee.example.com" },
-    body: JSON.stringify({ files: [{ name: "main.scad", source: "cube([5, 5, 5]);" }], mainFile: "main.scad", parameters: {} }),
-  });
-  assert.match(render.headers.get("content-type"), /model\/stl/);
-  assert.ok((await render.arrayBuffer()).byteLength >= 84);
-  console.log("ok - OpenSCAD renders an STL through the standalone API");
-  // The images must not include personal development credentials or deploy config.
+  assert.match((await request("/cad-runtime/python/pyodide.asm.wasm", { method: "HEAD" })).headers.get("content-type"), /application\/wasm/);
+  assert.match((await request("/cad-runtime/openscad.mjs", { method: "HEAD" })).headers.get("content-type"), /javascript/);
+  console.log("ok - Local workspace and browser CAD assets are available from the app image");
+  // The release image excludes personal development credentials and deploy config.
   compose("exec", "-T", "app", "node", "-e", "const fs=require('node:fs'); for(const p of ['.env','.dev.vars','dist/klippee/.dev.vars','dist/klippee/wrangler.json','.git','artifacts']) if(fs.existsSync(p)) process.exit(1)");
   compose("restart", "app");
   compose("up", "--detach", "--no-build", "--pull", "never", "--wait", "--wait-timeout", "120");

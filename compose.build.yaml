@@ -6,9 +6,3 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-  cad:
-    image: klippee-cad-local:build
-    pull_policy: never
-    build:
-      context: .
-      dockerfile: Dockerfile.cad

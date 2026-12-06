@@ -298,21 +298,18 @@ that no application table is missing a model, and verify catalog visibility, fil
 ordering, summary fields and pagination, plus repository ownership, empty
 histories, version ordering, restore/delete and printer sync behavior.
 
-### Transient CAD Container
+### Browser CAD
 
-The parametric CAD studio uses a dedicated Python CAD container. The Worker
-rate-limits `/api/cad/*`, pins requests to one
-container instance, and streams responses back to the browser. OpenCascade
-analyzes STEP, IGES, and BREP boundary representations for native parametric
-primitives and produces adjustable reference geometry where recognition is not
-defensible. The OpenSCAD CLI renders submitted `.scad` source to STL. build123d
-renders server-generated validated reconstruction plans to STL. Browser-provided
-Python is never executed.
+OpenSCAD and build123d/OpenCascade run in dedicated browser workers. OpenSCAD
+flattens source to CSG and renders it to STL. OpenCascade analyzes STEP, IGES,
+and BREP files for native primitives and generates reference geometry for other
+bodies. build123d renders validated reconstruction plans and generates labelled
+Gridfinity trays, including the matching inlay ZIP. The UI previews STL buffers
+with Three.js.
 
-Each request runs in a temporary directory. The CAD container has no D1 or R2
-binding, and the Worker exposes no CAD persistence API. Source, parameters,
-generated source, and generated STL are discarded after the response. The UI
-previews returned STL buffers with Three.js.
+The first CAD request loads the pinned assets from the app origin. WebAssembly
+compilation is allowed on the two CAD worker scripts. The app document keeps its
+regular CSP. The Worker API handles only bounded public SCAD URL imports.
 
 ### Browser Log Diagnostics
 

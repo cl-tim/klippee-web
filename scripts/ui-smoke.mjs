@@ -92,24 +92,6 @@ function jsonResponse(route, payload, status = 200) {
   });
 }
 
-function stlResponse(route) {
-  const body = Buffer.alloc(134);
-  body.write("Klippee UI smoke STL", 0, "ascii");
-  body.writeUInt32LE(1, 80);
-  body.writeFloatLE(1, 96);
-  body.writeFloatLE(1, 112);
-  return route.fulfill({
-    body,
-    contentType: "model/stl",
-    headers: {
-      "cache-control": "no-store",
-      "content-disposition": 'attachment; filename="model.stl"',
-      "x-cad-duration-ms": "12.5",
-    },
-    status: 200,
-  });
-}
-
 function createApiFixture(authenticated, registryState) {
   const timestamp = "2026-10-01T12:00:00.000Z";
   const files = [
@@ -156,11 +138,6 @@ async function mockApi(route, authenticated, fixture) {
   const pathname = url.pathname;
   const method = request.method();
   const body = () => request.postDataJSON();
-  if (pathname === "/api/cad/render") return stlResponse(route);
-  if (pathname === "/api/cad/convert-scad") return jsonResponse(route, {
-    convertedNodes: 2, coverage: 1, duration: 0.02, filename: "model.py", nodeCount: 2,
-    source: "from build123d import *\n\nwith BuildPart() as model:\n    Box(40, 40, 12)\n\nresult = model.part\n", unsupported: [],
-  });
   if (pathname === "/api/auth/me") {
     return jsonResponse(route, {
       user: authenticated
@@ -800,7 +777,7 @@ async function captureToolRoutes(page, state) {
       if (name === "scad-converter") {
         await checkFieldHelp(page, state, "OpenSCAD to build123d", "converter-help");
         await page.getByRole("button", { name: "Convert to build123d", exact: true }).click();
-        await page.getByText(/^Converted all 2 operations(?: ·|$)/).waitFor();
+        await page.getByText(/^Converted all \d+ operations(?: ·|$)/).waitFor({ timeout: 60_000 });
         await snapshot(page, state, "scad-converter-result");
         const downloadPromise = page.waitForEvent("download");
         await page.getByRole("button", { name: "Download", exact: true }).click();

@@ -6,7 +6,6 @@ import { readWranglerConfig } from "./wrangler-config.mjs";
 const requiredBindings = {
   assets: "ASSETS",
   d1: "DB",
-  cadDurableObject: "CAD_CONTAINER",
   canonicalBlobReclaimer: "CANONICAL_BLOB_RECLAIMER",
   r2: "BLOBS",
 };
@@ -97,13 +96,6 @@ function assertWranglerBindings(config) {
     fail(`wrangler.jsonc must include R2 binding ${requiredBindings.r2} with bucket_name`);
   }
 
-  const cadDurableObject = config.durable_objects?.bindings?.find(
-    (binding) => binding.name === requiredBindings.cadDurableObject,
-  );
-  if (!cadDurableObject?.class_name) {
-    fail(`wrangler.jsonc must include Durable Object binding ${requiredBindings.cadDurableObject}`);
-  }
-
   const canonicalBlobReclaimer = config.durable_objects?.bindings?.find(
     (binding) => binding.name === requiredBindings.canonicalBlobReclaimer,
   );
@@ -116,17 +108,12 @@ function assertWranglerBindings(config) {
     fail("wrangler.jsonc must migrate the canonical blob reclaimer as a SQLite Durable Object");
   }
 
-  const cadContainer = config.containers?.find((container) => container.class_name === cadDurableObject.class_name);
-  if (cadContainer?.image !== "./Dockerfile.cad") {
-    fail("wrangler.jsonc must deploy the dedicated CAD container image");
-  }
-
   const cadRateLimit = config.ratelimits?.find((binding) => binding.name === "CAD_RATE_LIMITER");
   if (!cadRateLimit) {
-    fail("wrangler.jsonc must rate-limit public CAD processing");
+    fail("wrangler.jsonc must rate-limit OpenSCAD URL imports");
   }
   if (cadRateLimit.simple?.period !== 60 || cadRateLimit.simple?.limit < 20) {
-    fail("wrangler.jsonc must allow at least 20 CAD requests per minute");
+    fail("wrangler.jsonc must allow at least 20 OpenSCAD URL imports per minute");
   }
 
   const rateLimits = config.ratelimits ?? [];
@@ -158,16 +145,13 @@ function assertWranglerBindings(config) {
     }
   }
 
-  if (!Array.isArray(config.containers) || config.containers.length !== 1) {
-    fail("wrangler.jsonc must deploy only the dedicated CAD container");
+  if (config.containers?.length || config.durable_objects?.bindings?.some(({ name }) => /^(CAD|STL)_CONTAINER$/.test(name))) {
+    fail("wrangler.jsonc must retire the server-side geometry containers");
   }
-
-  if (config.durable_objects?.bindings?.some((binding) => binding.name === "STL_CONTAINER")) {
-    fail("wrangler.jsonc must not retain the removed STL container binding");
-  }
-
-  if (!config.migrations?.some((migration) => migration.deleted_classes?.includes("StlGeometryContainer"))) {
-    fail("wrangler.jsonc must include the Durable Object migration that retires StlGeometryContainer");
+  for (const retired of ["StlGeometryContainer", "CadEngineContainer"]) {
+    if (!config.migrations?.some((migration) => migration.deleted_classes?.includes(retired))) {
+      fail(`wrangler.jsonc must include the Durable Object migration that retires ${retired}`);
+    }
   }
 }
 
@@ -189,7 +173,6 @@ async function assertCloudflareDeploymentDocs() {
     "npx wrangler d1 migrations apply DB --remote",
     "npm run smoke:prod",
     "npm run launch:verify",
-    "CAD_CONTAINER",
     "CANONICAL_BLOB_RECLAIMER",
     "DIAGNOSTIC_UPLOAD_RATE_LIMITER",
     "LOG_IMPROVEMENT_RATE_LIMITER",
@@ -230,36 +213,6 @@ async function assertDeployAppliesMigrations() {
   }
 }
 
-async function assertCadIsStateless() {
-  const [proxy, service, dockerfile] = await Promise.all([
-    readFile("worker/routes/cad.ts", "utf8"),
-    readFile("server/cad_app.py", "utf8"),
-    readFile("Dockerfile.cad", "utf8"),
-  ]);
-  for (const forbidden of ["env.BLOBS", "env.DB"]) {
-    if (proxy.includes(forbidden)) {
-      fail(`CAD proxy must not access configuration storage through ${forbidden}`);
-    }
-  }
-  if (!service.includes('"storage": "none"') || !service.includes("TemporaryDirectory")) {
-    fail("CAD service must report no storage and process requests in temporary directories");
-  }
-  if (
-    !service.includes('BUNDLED_SCAD_LIBRARY_ROOTS = frozenset({"BOSL2"})')
-    || !dockerfile.includes("OPENSCAD_VERSION=2026.04.05")
-    || !dockerfile.includes("OpenSCAD-${OPENSCAD_VERSION}-x86_64.AppImage")
-    || !dockerfile.includes("gridfinity-bin.stl")
-    || !dockerfile.includes("gridfinity-lite-bin.stl")
-    || !dockerfile.includes("gridfinity-baseplate.stl")
-    || !dockerfile.includes("openGrid.stl")
-    || !dockerfile.includes("BOSL2_VERSION=v2.0.747")
-    || !dockerfile.includes("OPENSCADPATH=/opt/openscad/libraries")
-    || !dockerfile.includes("sha256sum --check --strict")
-    || !dockerfile.includes("bosl2-smoke.stl")
-  ) {
-    fail("CAD container must install pinned OpenSCAD and BOSL2 runtimes and smoke-test bundled Gridfinity and openGrid models");
-  }
-}
 
 const CLI_SOURCE_PATH = "public/install/klippee.py";
 const CLI_VERSION_PATTERN = /^CLI_VERSION\s*=\s*["']([^"']+)["']\s*$/m;
@@ -361,16 +314,15 @@ async function main() {
     assertMigrations(),
     assertCloudflareDeploymentDocs(),
     assertDeployAppliesMigrations(),
-    assertCadIsStateless(),
     assertCliVersionBumped(config.vars.APP_ORIGIN),
   ]);
   await assertHealthMigrationMarker(migrations.at(-1));
 
   console.log(`ok - ${migrations.length} D1 migrations are present and contiguous`);
   console.log(`ok - Worker health requires the newest D1 migration ${migrations.at(-1)}`);
-  console.log("ok - wrangler production bindings include ASSETS, DB, BLOBS, CAD_CONTAINER, and CANONICAL_BLOB_RECLAIMER");
+  console.log("ok - wrangler production bindings include ASSETS, DB, BLOBS, and CANONICAL_BLOB_RECLAIMER");
   console.log("ok - authenticated diagnostic upload rate-limit bindings are configured and unique");
-  console.log("ok - CAD processing is stateless and does not access D1 or R2");
+  console.log("ok - Wrangler migrations retire the server-side geometry containers");
   console.log("ok - Cloudflare Workers Builds deployment is documented");
   console.log("ok - 'npm run deploy' applies remote D1 migrations before 'wrangler deploy'");
 }

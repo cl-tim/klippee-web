@@ -21,7 +21,7 @@ updates:
   # Dependabot UI (Insights -> Dependency graph -> Dependabot) shows no pip
   # job, or no pip PRs ever appear for the exact pins in
   # server/cad-requirements.txt, either rename the file to
-  # server/requirements.txt (also update Dockerfile.cad, AGENTS.md,
+  # server/requirements.txt (also update AGENTS.md
   # and scripts/python-env.mjs / scripts/setup-dev.mjs) or move the pins into
   # a server/pyproject.toml.
   - package-ecosystem: pip
@@ -36,9 +36,6 @@ updates:
           - minor
           - patch
 
-  # Track both the standalone app Dockerfile and Dockerfile.cad.
-  # Docker detection matches filenames containing "dockerfile" without case
-  # sensitivity; verify both manifests in the Dependabot UI.
   - package-ecosystem: docker
     directory: /
     schedule:

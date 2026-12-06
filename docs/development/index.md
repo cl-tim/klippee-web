@@ -12,11 +12,11 @@ npm run test:ui:smoke:install
 npm run dev
 ```
 
-`npm run setup:dev` installs npm packages, creates `.dev.vars` from `.dev.vars.example`, creates a local Python `.venv`, installs the CAD service dependencies, and applies local D1 migrations. Chromium is needed once for the startup check.
+`npm run setup:dev` installs npm packages, creates `.dev.vars` from `.dev.vars.example`, creates a local Python `.venv`, installs the native CAD test dependencies, and applies local D1 migrations. Chromium is needed once for the startup check.
 
 Run `npm run check` before submitting code. It runs linting, the license audit, production build, Worker smoke tests, UI guardrails, CLI tests, Python service tests, and the Cloudflare/Vite startup check in Chromium.
 
-For the CAD API, run `npm run dev:cad` alongside `npm run dev`. It serves the stateless service on port 8791; each request uses temporary directories and does not use D1 or R2 ([CAD behavior](../guides/openscad.md)). Its container-parity commands are `npm run docker:cad:build` and `npm run docker:cad:run`. Wrangler deploys and dry runs that include `Dockerfile.cad` require Docker to be running; the Cloudflare Worker binds `/api/cad/*` to that container ([deployment guide](../operations/deployment.md)). When a local D1 error reports a missing table, apply migrations with `npm run db:migrate:local`.
+CAD tools run in browser workers with assets prepared by `npm run dev` and `npm run build`. When a local D1 error reports a missing table, apply migrations with `npm run db:migrate:local`. See [CAD development](../guides/openscad.md#local-development).
 
 For screenshot-based browser review, run `npm run test:ui:smoke:install` once, then `npm run test:ui:smoke`. The runner saves desktop and mobile screenshots plus browser-error reports under `artifacts/ui-smoke/`; see [UI visual QA](ui-visual-qa.md).
 

@@ -10,7 +10,7 @@ The local server reads the installed Arial Bold on Windows or Liberation Sans Bo
 
 ## Compare
 
-With the prototype running, start `npm run dev:cad` and run the comparison from another terminal.
+The original comparison requires a separate checkout of commit `15ef577`. Run `npm run dev:cad` from that checkout with its Python dependencies installed. With the prototype and reference service running, run the comparison from another terminal.
 
 ```sh
 node src/features/cadEditors/replicadPrototype/compare.mjs

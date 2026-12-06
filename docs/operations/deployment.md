@@ -5,11 +5,11 @@ This guide covers Cloudflare setup for your own Klippee instance. Replace
 
 Production is a Cloudflare Worker that serves the built Vite/React frontend as
 static assets, handles `/api/*`, uses D1 for metadata, and uses R2 for config
-blobs and private diagnostic uploads. The CAD service runs as a transient
-Cloudflare Container.
+blobs and private diagnostic uploads. CAD engines run in browser workers and
+load the pinned runtime assets from the application origin.
 
 Docker Compose builds the same frontend and Worker from the same source tree.
-Cloudflare provides the storage and CAD bindings for this deployment, and
+Cloudflare provides the storage bindings for this deployment, and
 GitHub and Discord OAuth provide browser sign-in. The Compose runtime uses
 local storage and lets the operator choose sign-in mode. See
 [Self-hosting](self-hosting.md).
@@ -157,7 +157,6 @@ the Cloudflare Vite plugin (see the deploy-config redirect in section 9):
 | `ASSETS` | Built frontend assets |
 | `DB` | Production D1 database |
 | `BLOBS` | Canonical files and private diagnostic objects |
-| `CAD_CONTAINER` | Transient CAD service |
 | `CANONICAL_BLOB_RECLAIMER` | Per-hash serialization for canonical R2 deletion and recovery |
 | `AUTH_RATE_LIMITER` | OAuth state-creation abuse protection |
 | `CAD_RATE_LIMITER` | Public CAD compute protection |
@@ -357,8 +356,7 @@ npm run predeploy
 
 This verifies that migration files are present and ordered without gaps, the
 health marker matches the newest migration, and `wrangler.jsonc` still declares
-the required production bindings: `ASSETS`, `DB`, `BLOBS`, and
-`CAD_CONTAINER`.
+the required production bindings and retires the former CAD container class.
 
 ## 9. Cloudflare Git Deployment
 
@@ -446,9 +444,14 @@ Set `KLIPPEE_BASE_URL` to your own deployed origin before running smoke or
 launch checks. The predeploy CLI version check reads `APP_ORIGIN` from
 `wrangler.jsonc` unless you set `KLIPPEE_BASE_URL`.
 
-`npm run launch:verify` requires the transient CAD route and at least one
+`npm run launch:verify` checks browser CAD assets and requires at least one
 renderable public package. Run it after Cloudflare publishes a launch change.
 Run `npm run smoke:prod` after other changes.
+
+When upgrading an instance that used server-side CAD, verify the browser CAD
+tools after deployment. Use `npx wrangler containers list` to find any retired
+CAD or STL Container applications belonging to this Worker. Remove each retired
+application with `npx wrangler containers delete <application-id>`.
 
 ## 10. Attach Domain
 
@@ -538,10 +541,9 @@ Before pushing to your deployment branch, verify:
 - Cloudflare Workers Builds uses your deployment branch, `npm run build`, and `npm run deploy`.
 - D1 migrations will be applied automatically by `npm run deploy` before the
   Worker is updated. No separate migration step is needed.
-- `wrangler.jsonc` still includes `DB`, `BLOBS`, `ASSETS`, `CAD_CONTAINER`, and
+- `wrangler.jsonc` still includes `DB`, `BLOBS`, `ASSETS`, and
   `CANONICAL_BLOB_RECLAIMER`.
-- Cloudflare build token permissions cover Workers Scripts, D1, R2, Containers,
-  and Cloudchamber.
+- Cloudflare build token permissions cover Workers Scripts, D1, and R2.
 - OAuth secrets are configured and callback URLs match your `APP_ORIGIN`.
 - The configured R2 bucket exists and generated ZIP downloads remain
   ephemeral, and lifecycle rules are prefix-scoped as described above.
@@ -550,8 +552,8 @@ Before pushing to your deployment branch, verify:
   `docs/operations/r2-reclamation.md` before any reclamation apply.
 - Post-deploy smoke checks pass against `https://klippee.example.com`.
 - Launch releases pass `npm run launch:verify` against `https://klippee.example.com`.
-- `CAD_CONTAINER` is deployed from `Dockerfile.cad`, `/api/cad/health` reports
-  `storage: none`, and the CAD container has no D1 or R2 storage binding.
+- The deployment applies the Durable Object migration that retires the old CAD
+  container and serves the browser CAD runtime from `/cad-runtime/`.
 
 ## Sources
 

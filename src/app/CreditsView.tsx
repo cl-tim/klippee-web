@@ -8,15 +8,15 @@ const creditSections = [
     projects: Object.values(cadModelAttribution).flat(),
   },
   {
-    title: "CAD service",
+    title: "Browser CAD",
     projects: [
       { label: "OpenSCAD", url: "https://github.com/openscad/openscad" },
       { label: "BOSL2", url: "https://github.com/BelfrySCAD/BOSL2" },
       { label: "build123d", url: "https://github.com/gumyr/build123d" },
       { label: "CadQuery OCP", url: "https://github.com/CadQuery/OCP" },
       { label: "OpenCascade Technology", url: "https://dev.opencascade.org/resources/licensing" },
-      { label: "FastAPI", url: "https://fastapi.tiangolo.com/" },
-      { label: "Uvicorn", url: "https://uvicorn.dev/" },
+      { label: "Pyodide", url: "https://pyodide.org/" },
+      { label: "OCP.wasm", url: "https://github.com/yeicor/OCP.wasm" },
       { label: "Python", url: "https://www.python.org/" },
     ],
   },
@@ -48,7 +48,6 @@ const creditSections = [
       { label: "Drizzle ORM", url: "https://orm.drizzle.team/" },
       { label: "fflate", url: "https://github.com/101arrowz/fflate" },
       { label: "Cloudflare Workers", url: "https://developers.cloudflare.com/workers/" },
-      { label: "Cloudflare Containers", url: "https://github.com/cloudflare/containers" },
       { label: "Miniflare", url: "https://github.com/cloudflare/workers-sdk/tree/main/packages/miniflare" },
       { label: "Node.js", url: "https://nodejs.org/" },
       { label: "Vite", url: "https://vite.dev/" },
@@ -62,7 +61,7 @@ const licenseLinks = [
   { label: "Project notices", path: "NOTICE.md" },
   { label: "CAD runtime notices", path: "server/CAD_NOTICE.md" },
   { label: "JavaScript dependency inventory", path: "package-lock.json" },
-  { label: "CAD service dependency list", path: "server/cad-requirements.txt" },
+  { label: "Browser CAD dependency list", path: "src/features/cad/browserCadRuntime.json" },
 ];
 
 export function CreditsView() {

@@ -17,8 +17,9 @@ for (const [packagePath, pkg] of Object.entries(lock.packages ?? {})) {
 
 const requiredFiles = [
   ["LICENSE", 15_000],
-  ["Dockerfile.cad", 300],
-  ["server/cad-requirements.txt", 80],
+  ["src/features/cad/browserCadRuntime.json", 500],
+  ["server/cad-requirements.txt", 15],
+  ["src/features/cadEditors/assets/LiberationSans-LICENSE.txt", 2000],
   ["server/CAD_NOTICE.md", 500],
   ["src/features/cadEditors/scad/gridfinity/LICENSE.gridfinity-rebuilt", 2_000],
   ["src/features/cadEditors/scad/gridfinity/UPSTREAM.md", 500],
@@ -50,8 +51,8 @@ const gridfinityLicense = await readFile(
 const gridfinityNotice = await readFile("src/features/cadEditors/scad/gridfinity/UPSTREAM.md", "utf8");
 const openGridSource = await readFile("src/features/cadEditors/scad/opengrid/openGrid.scad", "utf8");
 const openGridNotice = await readFile("src/features/cadEditors/scad/opengrid/UPSTREAM.md", "utf8");
-if (!notice.includes("Transient CAD Service") || !notice.includes("does not persist CAD")) {
-  failures.push("NOTICE.md must disclose transient server-side CAD processing");
+if (!notice.includes("Browser CAD") || !notice.includes("processed in memory in the browser")) {
+  failures.push("NOTICE.md must disclose browser CAD processing");
 }
 if (
   !notice.includes("Pre-loaded Parametric Model Sources")
@@ -82,7 +83,7 @@ if (
 ) {
   failures.push("Bundled openGrid source must retain its attribution, license, and supplied-source provenance");
 }
-for (const dependency of ["OpenSCAD", "BOSL2", "build123d", "CadQuery OCP", "OpenCascade Technology"]) {
+for (const dependency of ["OpenSCAD", "BOSL2", "build123d", "CadQuery OCP", "OpenCascade Technology", "OCP.wasm", "Pyodide"]) {
   if (!cadNotice.includes(dependency)) failures.push(`server/CAD_NOTICE.md must disclose ${dependency}`);
 }
 
@@ -92,4 +93,4 @@ if (failures.length) {
   process.exit(1);
 }
 
-console.log("ok - project license, dependency compatibility, and native CAD runtime notices verified");
+console.log("ok - project license, dependency compatibility, and browser CAD runtime notices verified");

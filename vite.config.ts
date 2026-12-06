@@ -13,6 +13,9 @@ export default defineConfig(({ command }) => ({
   build: {
     chunkSizeWarningLimit: 1000,
   },
+  worker: {
+    rolldownOptions: { output: { entryFileNames: "workers/[name]-[hash].js" } },
+  },
   plugins: [
     react(),
     tailwindcss(),

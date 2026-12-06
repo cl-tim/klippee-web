@@ -3,10 +3,9 @@
 Klippee is free software licensed under the GNU General Public License,
 version 2 or (at your option) any later version. See `LICENSE`.
 
-## Transient CAD Service
+## Browser CAD
 
-Klippee runs OpenSCAD and OpenCascade Technology in a dedicated server-side CAD
-container. OpenSCAD is licensed under the GNU General Public License version 2
+Klippee runs OpenSCAD and OpenCascade Technology in browser workers. OpenSCAD is licensed under the GNU General Public License version 2
 or later. build123d and the CadQuery OCP bindings are licensed under
 the Apache License 2.0, and OpenCascade Technology is licensed under the GNU
 Lesser General Public License version 2.1 with the OCCT exception. Runtime and source details are
@@ -14,12 +13,9 @@ documented in `server/CAD_NOTICE.md`.
 
 OpenSCAD is Copyright (C) the OpenSCAD developers and contributors.
 
-The CAD runtime is provided without warranty. Requests are processed in a
-temporary directory and returned directly; Klippee does not persist CAD source,
-reconstructed OpenSCAD, or generated STL output. STEP, IGES, and BREP analysis
-emits recognized native primitives and uses labelled reference meshes for
-unresolved bodies. It does not claim to recover source sketches, constraints,
-or feature history.
+The CAD runtime is provided without warranty. Local CAD inputs and generated
+models are processed in memory in the browser. The optional public URL import
+fetches source files through the Worker.
 
 ## Pre-loaded Parametric Model Sources
 

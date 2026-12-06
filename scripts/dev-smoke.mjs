@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { unzipSync } from "fflate";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 
@@ -31,6 +33,7 @@ try {
   assert.ok(nonce, "Development HTML must keep a nonce-based script policy");
   const scriptPolicy = policy.split("; ").find((part) => part.startsWith("script-src "));
   assert.ok(!scriptPolicy.includes("'unsafe-inline'"), "Script policy must not allow arbitrary inline scripts");
+  assert.ok(!scriptPolicy.includes("'wasm-unsafe-eval'"), "WebAssembly permission belongs on the CAD worker scripts");
   const html = await response.text();
   const inlineScripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
     .filter(([, attributes, source]) => !/\bsrc\s*=/.test(attributes) && source.trim());
@@ -74,6 +77,27 @@ try {
   assert.deepEqual(errors, [], "Development startup must not emit browser errors");
   assert.ok(hmrConnections > 0, "Vite's hot-reload WebSocket must connect");
   console.log("ok - OpenSCAD source panel mounts without browser startup errors");
+
+  await page.getByRole("textbox", { name: /Source/ }).fill('linear_extrude(2) text("Klippee", font="Liberation Sans:style=Bold");');
+  await page.getByRole("button", { name: "Generate preview", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: /^Draft preview ready/ }).waitFor({ timeout: 60_000 });
+  console.log("ok - OpenSCAD renders text in a browser worker under CSP");
+
+  await page.goto(new URL("/gridfinity", baseUrl).href, { waitUntil: "commit" });
+  await page.getByRole("button", { name: /Labelled bins & trays/ }).click({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Generate 3D preview", exact: true }).click();
+  await page.getByText("3D preview ready", { exact: true }).waitFor({ timeout: 120_000 });
+  const download = page.waitForEvent("download", { timeout: 120_000 });
+  await page.getByRole("button", { name: "Export with label inlay", exact: true }).click();
+  const archive = unzipSync(await readFile(await (await download).path()));
+  assert.deepEqual(Object.keys(archive), ["bin.stl", "labels.stl"]);
+  for (const stl of Object.values(archive)) {
+    const triangles = new DataView(stl.buffer, stl.byteOffset, stl.byteLength).getUint32(80, true);
+    assert.ok(triangles > 0 && stl.byteLength === 84 + 50 * triangles, "Expected a nonempty binary STL");
+  }
+  assert.deepEqual(errors, [], "CAD preview and export must not emit browser errors");
+  console.log("ok - Gridfinity preview and inlay ZIP run in a browser worker under CSP");
+
   const inlineBlocked = await page.evaluate(() => new Promise((resolve) => {
     globalThis.__klippeeInlineProbe = false;
     const timeout = setTimeout(() => resolve(false), 2000);

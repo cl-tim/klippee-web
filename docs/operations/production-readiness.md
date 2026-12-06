@@ -71,8 +71,7 @@ running the same command.
 The smoke check verifies:
 
 - the static app shell loads with security headers
-- the transient CAD container is healthy and explicitly reports that storage
-  is disabled
+- the pinned browser CAD WebAssembly assets are served
 - anonymous auth returns a valid JSON shape
 - GitHub and Discord authorization redirects require S256 PKCE, include a
   43-character challenge, and never expose the verifier
@@ -164,8 +163,6 @@ permissions for every binding that Wrangler deploys:
 - Workers Scripts edit
 - D1 edit for the database bound as `DB`
 - R2 edit for the bucket bound as `BLOBS`
-- Containers edit
-- Cloudchamber edit
 
 After changing the build token in the Cloudflare UI, trigger a fresh deployment
 from a new commit. Retrying an already-created failed build may keep using the
@@ -181,7 +178,7 @@ Recommended external uptime checks:
 - `GET https://klippee.example.com/`
 - `GET https://klippee.example.com/api/health`
 - `GET https://klippee.example.com/api/auth/me`
-- `GET https://klippee.example.com/api/cad/health`
+- `HEAD https://klippee.example.com/cad-runtime/openscad.wasm`
 
 Alert on any non-2xx response for these routes.
 
@@ -192,7 +189,7 @@ Suggested thresholds:
 - Timeout: 15 seconds, matching `KLIPPEE_SMOKE_TIMEOUT_MS`.
 - Alert after 2 consecutive failures for `/api/health`.
 - Alert after 3 consecutive failures for `/` and `/api/auth/me`.
-- Alert after 3 consecutive failures for `/api/cad/health`.
+- Alert after 3 consecutive failures for `/cad-runtime/openscad.wasm`.
 - Alert on every failed `0 3 * * *` Cron Past Event. Use the matching
   `scheduled_maintenance_run` `runId` to inspect task failures, and investigate
   `batchLimitReached: true` warnings before cleanup backlogs become persistent.

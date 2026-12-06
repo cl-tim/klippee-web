@@ -1,5 +1,4 @@
 /// <reference types="vite/client" />
-import { Container } from "@cloudflare/containers";
 import {
   CanonicalBlobBudgetError,
   CanonicalBlobReclaimInProgressError,
@@ -13,11 +12,6 @@ import { unwrapDatabaseError } from "./databaseErrors";
 import type { Env } from "./types";
 
 export { CanonicalBlobReclaimer } from "./canonicalBlobReclaimer";
-
-export class CadEngineContainer extends Container {
-  defaultPort = 8080;
-  sleepAfter = "2m";
-}
 
 export default {
   async fetch(request: Request, env: Env) {
@@ -33,7 +27,9 @@ export default {
         return await handleApi(request, env);
       }
 
-      return withSecurityHeaders(await env.ASSETS.fetch(request), { viteDevelopment: import.meta.env.DEV });
+      const allowWasm = /^\/workers\/(?:openScad|pythonCad)\.worker-[\w-]+\.js$/.test(url.pathname)
+        || (import.meta.env.DEV && /^\/src\/features\/cad\/(?:openScad|pythonCad)\.worker\.ts$/.test(url.pathname));
+      return withSecurityHeaders(await env.ASSETS.fetch(request), { viteDevelopment: import.meta.env.DEV, allowWasm });
     } catch (caught) {
       const err = unwrapDatabaseError(caught);
       if (err instanceof CanonicalBlobBudgetError) {

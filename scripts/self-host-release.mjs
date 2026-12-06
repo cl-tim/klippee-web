@@ -12,12 +12,13 @@ export function releaseImages(tag, repository = "cl-tim/klippee-web") {
     throw new Error("Release repository must be <owner>/<repository>");
   }
   const owner = repository.split("/")[0].toLowerCase();
-  return { tag, repository, owner, app: `ghcr.io/${owner}/klippee:${tag}`, cad: `ghcr.io/${owner}/klippee-cad:${tag}` };
+  return { tag, repository, owner, app: `ghcr.io/${owner}/klippee:${tag}` };
 }
 
 export async function prepareRelease(release, destination = "release", source = ".") {
   const read = (path) => readFile(resolve(source, path), "utf8");
   const versioned = (text) => text
+    .replaceAll("local-build", release.tag)
     .replace(/selfhost-v\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?/g, release.tag)
     .replaceAll("ghcr.io/cl-tim/", `ghcr.io/${release.owner}/`);
   const guide = (await read("docs/operations/self-hosting.md"))
@@ -49,7 +50,7 @@ export async function verifyPublicImages(images, runDocker = execFileSync) {
           timeout: 60_000,
         });
       } catch (cause) {
-        throw new Error(`Cannot access ${image} anonymously. Set both GHCR packages to Public in their package settings, then rerun the failed publish job.`, { cause });
+        throw new Error(`Cannot access ${image} anonymously. Set the GHCR package to Public, then rerun the failed publish job.`, { cause });
       }
     }
   } finally {
@@ -61,13 +62,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const release = releaseImages(process.env.RELEASE_TAG ?? process.env.GITHUB_REF_NAME, process.env.GITHUB_REPOSITORY);
   switch (process.argv[2]) {
     case "metadata":
-      console.log(`app=${release.app}\ncad=${release.cad}`);
+      console.log(`app=${release.app}`);
       break;
     case "prepare":
       await prepareRelease(release);
       break;
     case "verify-public":
-      await verifyPublicImages([release.app, release.cad]);
+      await verifyPublicImages([release.app]);
       break;
     default:
       throw new Error("Usage: node scripts/self-host-release.mjs <metadata|prepare|verify-public>");

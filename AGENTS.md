@@ -4,17 +4,17 @@ Read the [README](README.md) for a project summary and install links, and use [`
 
 ## Project Shape
 
-Klippee is a mixed Vite/React, Cloudflare Worker, and Python FastAPI project.
+Klippee is a Vite/React and Cloudflare Worker project with browser CAD.
 
 - Frontend: `src/`, Vite, React, TypeScript.
 - Worker API: `worker/index.ts`, Cloudflare D1/R2 bindings, static assets from
   `dist/client` (the `@cloudflare/vite-plugin` build also writes the Worker
   bundle and a generated deploy config to `dist/klippee`; see
   `docs/operations/deployment.md` section 9).
-- CAD service: `server/`, FastAPI, packaged by `Dockerfile.cad` for Cloudflare Containers.
+- CAD: `src/features/cad/` runs OpenSCAD and build123d/OpenCascade in browser workers. The Python geometry modules and native tests live in `server/`. See [CAD development](docs/guides/openscad.md#local-development) for runtime assets and CSP.
 - Smoke and guardrail tests live in `tests/` and `scripts/`: Worker API smoke
   tests in `tests/worker/*.test.mjs`, CLI tests in `tests/cli/*.test.mjs`
-  (both run with `node --test`); Python service tests live in `server/tests/`.
+  (both run with `node --test`); Python geometry tests live in `server/tests/`.
 - TypeScript is a three-project build: `tsconfig.app.json` (src),
   `tsconfig.node.json` (config files), and `tsconfig.worker.json` (worker/
   against the generated `worker-configuration.d.ts`). `tsc -b` from
@@ -37,12 +37,7 @@ npm run test:ui:smoke:install
 npm run check
 ```
 
-For CAD API testing, run the Python service alongside Vite:
-
-```bash
-npm run dev:cad
-npm run dev
-```
+Run `npm run dev` to use the CAD tools locally.
 
 When using Wrangler locally, copy `.dev.vars.example` to `.dev.vars`; never commit `.dev.vars`.
 
@@ -89,7 +84,7 @@ Run `npm run publication:check` before publishing a source snapshot. Use
 synthetic printer fixtures and keep personal printer captures, site credentials,
 and probe output out of Git.
 
-The tag-only release workflow publishes Docker Compose files and downloadable
-app and CAD images. Run `npm run check` before creating a `selfhost-v*` tag.
+The tag-only release workflow publishes Docker Compose files and the downloadable
+app image. Run `npm run check` before creating a `selfhost-v*` tag.
 See [Self-hosting](docs/operations/self-hosting.md) for installation and
 [Cloudflare deployment](docs/operations/deployment.md) for operating a Cloudflare instance.

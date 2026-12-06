@@ -9,8 +9,8 @@ import {
 import { Accordion, Badge, Button, Group, Stack, Text, TextInput, Title, UnstyledButton } from "@mantine/core";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { formatBytes } from "../../app/format";
-import { apiError } from "../../lib/api";
 import { downloadBlob } from "../../rendering";
+import { runScad, type CadRenderResult } from "../cad/browserCad";
 import { OpenScadViewer } from "../openscad/OpenScadViewer";
 import {
   cadEditorLibraries,
@@ -141,20 +141,13 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
         const requiredFiles = model.requiredFiles
           ? library.sourceFiles.filter((file) => model.requiredFiles?.includes(file.name))
           : library.sourceFiles;
-        const response = await fetch(`/api/cad/render?mode=${mode}`, {
-          body: JSON.stringify({
-            files: requiredFiles,
-            mainFile: model.file,
-            parameters: renderParametersFor(model, parameters),
-          }),
-          headers: { "content-type": "application/json" },
-          method: "POST",
-          signal: controller.signal,
-        });
-        if (!response.ok) throw new Error(await apiError(response, `${model.name} could not be rendered.`));
-        const nextBuffer = await response.arrayBuffer();
+        const { buffer: nextBuffer, duration: nextDuration } = await runScad<CadRenderResult>({
+          files: requiredFiles,
+          mainFile: model.file,
+          parameters: renderParametersFor(model, parameters),
+          mode,
+        }, controller.signal);
         if (nextBuffer.byteLength < 84) throw new Error("The CAD engine returned an empty STL.");
-        const nextDuration = Number(response.headers.get("x-cad-duration-ms")) || null;
         if (mode === "preview") {
           setBuffer(nextBuffer);
           setDuration(nextDuration);

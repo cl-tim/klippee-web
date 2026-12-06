@@ -9,7 +9,6 @@ import { prepareRelease, releaseImages, verifyPublicImages } from "../../scripts
 test("release tags produce matching GHCR images and reject unsafe input", () => {
   const release = releaseImages("selfhost-v1.2.3-rc.1", "ExampleOwner/klippee-web");
   assert.equal(release.app, "ghcr.io/exampleowner/klippee:selfhost-v1.2.3-rc.1");
-  assert.equal(release.cad, "ghcr.io/exampleowner/klippee-cad:selfhost-v1.2.3-rc.1");
   for (const tag of [undefined, "latest", "v1.2.3", "selfhost-v1.2", "selfhost-v1.2.3;echo unsafe", "selfhost-v1.2.3/path", `selfhost-v1.2.3-${"a".repeat(128)}`]) {
     assert.throws(() => releaseImages(tag));
   }
@@ -25,11 +24,10 @@ test("release assets pin the same version and repository, including prereleases"
     await prepareRelease(release, destination);
     const compose = parse(await readFile(resolve(destination, "compose.yaml"), "utf8"));
     const env = await readFile(resolve(destination, "default.env.example"), "utf8");
-    for (const [service, image] of [["app", "klippee"], ["cad", "klippee-cad"]]) {
-      assert.equal(compose.services[service].image, `\${${service === "app" ? "KLIPPEE_IMAGE" : "KLIPPEE_CAD_IMAGE"}:-ghcr.io/example/${image}}:\${KLIPPEE_VERSION:-selfhost-v1.2.3-rc.2}`);
-      assert.equal(compose.services[service].build, undefined);
-      assert.equal(compose.services[service].pull_policy, "missing");
-    }
+    assert.deepEqual(Object.keys(compose.services), ["app"]);
+    assert.equal(compose.services.app.image, "${KLIPPEE_IMAGE:-ghcr.io/example/klippee}:${KLIPPEE_VERSION:-selfhost-v1.2.3-rc.2}");
+    assert.equal(compose.services.app.build, undefined);
+    assert.equal(compose.services.app.pull_policy, "missing");
     assert.match(env, /^KLIPPEE_VERSION=selfhost-v1\.2\.3-rc\.2$/m);
     const guide = await readFile(resolve(destination, "SELF-HOSTING.md"), "utf8");
     assert.ok(guide.includes("https://github.com/example/klippee-web/blob/selfhost-v1.2.3-rc.2/server/CAD_NOTICE.md"));
@@ -54,8 +52,8 @@ test("release assets pin the same version and repository, including prereleases"
 
 test("public access checks isolate publisher credentials and clean up on success and failure", async () => {
   const release = releaseImages("selfhost-v1.2.3");
-  const images = [release.app, release.cad];
-  for (const failCad of [false, true]) {
+  const images = [release.app];
+  for (const failApp of [false, true]) {
     const checked = [];
     let configuration;
     const check = verifyPublicImages(images, (command, args, options) => {
@@ -66,16 +64,16 @@ test("public access checks isolate publisher credentials and clean up on success
       assert.deepEqual(JSON.parse(readFileSync(resolve(configuration, "config.json"), "utf8")), { auths: {} });
       assert.deepEqual(args.slice(2, 4), ["manifest", "inspect"]);
       checked.push(args[4]);
-      if (failCad && args[4] === release.cad) throw new Error("unauthorized");
+      if (failApp) throw new Error("unauthorized");
     });
-    if (failCad) await assert.rejects(check, /Cannot access .*klippee-cad.*anonymously.*Public/);
+    if (failApp) await assert.rejects(check, /Cannot access .*klippee.*anonymously.*Public/);
     else await check;
     assert.deepEqual(checked, images);
     assert.equal(existsSync(configuration), false);
   }
 });
 
-test("release workflow gates sequential pushes and public release on verified images", async () => {
+test("release workflow checks the app image before publishing", async () => {
   const workflow = parse(await readFile(".github/workflows/self-hosted-release.yml", "utf8"));
   assert.deepEqual(workflow.on.push.tags, ["selfhost-v*"]);
   assert.equal(workflow.concurrency.group, "self-hosted-release");
@@ -85,7 +83,7 @@ test("release workflow gates sequential pushes and public release on verified im
   assert.equal(workflow.jobs.publish.permissions.packages, "write");
   const steps = workflow.jobs.publish.steps;
   const builds = steps.filter((step) => step.uses?.startsWith("docker/build-push-action@"));
-  assert.equal(builds.length, 2);
+  assert.equal(builds.length, 1);
   for (const build of builds) {
     assert.equal(build.with.load, true);
     assert.equal(build.with.push, undefined, "Never publish before the Compose smoke test");
@@ -98,16 +96,16 @@ test("release workflow gates sequential pushes and public release on verified im
   const push = index(/docker push/);
   const anonymous = index(/self-host-release\.mjs verify-public/);
   const publish = index(/gh release create/);
-  assert.ok(smoke > steps.indexOf(builds[1]) && push > smoke && anonymous > push && publish > anonymous);
-  assert.equal(steps[push].run.trim(), 'docker push "$APP_IMAGE"\ndocker push "$CAD_IMAGE"');
+  assert.ok(smoke > steps.indexOf(builds[0]) && push > smoke && anonymous > push && publish > anonymous);
+  assert.equal(steps[push].run.trim(), 'docker push "$APP_IMAGE"');
   assert.equal(steps.find((step) => step.uses?.startsWith("docker/login-action@"))?.with.password, "${{ secrets.GITHUB_TOKEN }}");
   const compose = parse(await readFile("compose.yaml", "utf8"));
   const build = parse(await readFile("compose.build.yaml", "utf8"));
-  for (const service of ["app", "cad"]) {
-    assert.equal(compose.services[service].extends.file, "compose.example.yaml");
-    assert.equal(compose.services[service].build, undefined);
-    assert.ok(build.services[service].build);
-    assert.equal(build.services[service].pull_policy, "never");
-    assert.ok(!build.services[service].image.startsWith("ghcr.io/"));
-  }
+  assert.deepEqual(Object.keys(compose.services), ["app"]);
+  assert.deepEqual(Object.keys(build.services), ["app"]);
+  assert.equal(compose.services.app.extends.file, "compose.example.yaml");
+  assert.equal(compose.services.app.build, undefined);
+  assert.ok(build.services.app.build);
+  assert.equal(build.services.app.pull_policy, "never");
+  assert.ok(!build.services.app.image.startsWith("ghcr.io/"));
 });

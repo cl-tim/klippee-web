@@ -13,9 +13,7 @@ export type Env = {
   DB: D1Database;
   APP_ORIGIN: string;
   AUTH_RATE_LIMITER?: RateLimiter;
-  CAD_CONTAINER: DurableObjectNamespace;
   CANONICAL_BLOB_RECLAIMER: DurableObjectNamespace<CanonicalBlobReclaimer>;
-  CAD_API_BASE?: string;
   CAD_RATE_LIMITER?: RateLimiter;
   DIAGNOSTIC_UPLOAD_RATE_LIMITER: RateLimiter;
   LOG_IMPROVEMENT_RATE_LIMITER: RateLimiter;

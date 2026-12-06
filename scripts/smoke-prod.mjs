@@ -189,14 +189,11 @@ async function main() {
         assert(result.status === 401, `${result.url} returned ${result.status} instead of 401`);
       }
     }],
-    ["transient CAD service", async () => {
-      const result = await fetchCheck("/api/cad/health");
-      assert(result.status === 200, `${result.url} returned ${result.status}`);
-      const payload = parseJson(result);
-      assert(payload.ok === true, `${result.url} did not report healthy`);
-      assert(payload.storage === "none", `${result.url} did not confirm storage is disabled`);
-      assert(payload.engines?.build123dRender === "build123d", `${result.url} did not advertise build123d rendering`);
-      assert(!Object.hasOwn(payload.engines, "cadQueryRender"), `${result.url} still advertises the removed CadQuery renderer`);
+    ["browser CAD assets", async () => {
+      for (const path of ["/cad-runtime/openscad.wasm", "/cad-runtime/python/pyodide.asm.wasm"]) {
+        const asset = await fetchCheck(path, { method: "HEAD" });
+        assert(asset.ok && asset.headers.get("content-type")?.startsWith("application/wasm"), `${asset.url} did not serve WebAssembly`);
+      }
     }],
     ["package catalog", async () => {
       const result = await fetchCheck("/api/packages");

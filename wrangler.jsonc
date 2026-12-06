@@ -9,20 +9,8 @@
   "triggers": {
     "crons": ["0 3 * * *"]
   },
-  "containers": [
-    {
-      "class_name": "CadEngineContainer",
-      "image": "./Dockerfile.cad",
-      "instance_type": "standard-1",
-      "max_instances": 1
-    }
-  ],
   "durable_objects": {
     "bindings": [
-      {
-        "name": "CAD_CONTAINER",
-        "class_name": "CadEngineContainer"
-      },
       {
         "name": "CANONICAL_BLOB_RECLAIMER",
         "class_name": "CanonicalBlobReclaimer"
@@ -53,6 +41,10 @@
       "new_sqlite_classes": [
         "CanonicalBlobReclaimer"
       ]
+    },
+    {
+      "tag": "v5",
+      "deleted_classes": ["CadEngineContainer"]
     }
   ],
   "ratelimits": [
@@ -97,9 +89,6 @@
       }
     }
   ],
-  "dev": {
-    "enable_containers": false
-  },
   "assets": {
     // The @cloudflare/vite-plugin build writes client assets to dist/client
     // and the Worker bundle (including its compiled auth/scrub logic) to
@@ -112,8 +101,8 @@
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     // HTML needs a fresh CSP nonce before Cloudflare injects browser checks.
-    // Hashed assets and printer downloads still use the direct static path.
-    "run_worker_first": ["/*", "!/assets/*", "!/install/*"]
+    // CAD worker scripts pass through the Worker for their own script policy.
+    "run_worker_first": ["/*", "!/assets/*", "!/install/*", "!/cad-runtime/*"]
   },
   "d1_databases": [
     {

@@ -1,22 +1,18 @@
-# Pull public images from GHCR using the matching selfhost-v* release tag.
+# Pull the public app image from GHCR using the matching selfhost-v* release tag.
 services:
   app:
-    image: ${KLIPPEE_IMAGE:-ghcr.io/cl-tim/klippee}:${KLIPPEE_VERSION:-selfhost-v0.1.4}
+    image: ${KLIPPEE_IMAGE:-ghcr.io/cl-tim/klippee}:${KLIPPEE_VERSION:-local-build}
     pull_policy: missing
     restart: unless-stopped
     init: true
     env_file: .env
     environment:
-      CAD_API_BASE: http://cad:8080
       KLIPPEE_DATA_DIR: /data
       LOCAL_AUTH_BYPASS: "0"
     ports:
       - "${KLIPPEE_BIND_ADDRESS:-127.0.0.1}:${KLIPPEE_PORT:-8080}:8080"
     volumes:
       - klippee-data:/data
-    depends_on:
-      cad:
-        condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
@@ -25,20 +21,6 @@ services:
     security_opt: ["no-new-privileges:true"]
     cap_drop: ["ALL"]
     mem_limit: 2g
-    pids_limit: 256
-  cad:
-    image: ${KLIPPEE_CAD_IMAGE:-ghcr.io/cl-tim/klippee-cad}:${KLIPPEE_VERSION:-selfhost-v0.1.4}
-    pull_policy: missing
-    restart: unless-stopped
-    init: true
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=5)"]
-      interval: 30s
-      timeout: 10s
-      start_period: 30s
-    security_opt: ["no-new-privileges:true"]
-    cap_drop: ["ALL"]
-    mem_limit: 4g
     pids_limit: 256
 volumes:
   klippee-data:

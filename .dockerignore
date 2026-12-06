@@ -21,6 +21,7 @@ __pycache__
 .claude
 .codex-attachments
 artifacts
+public/cad-runtime
 self-hosted/data
 .env*
 CLAUDE.md

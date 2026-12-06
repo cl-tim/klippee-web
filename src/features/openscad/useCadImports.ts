@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { apiError } from "../../lib/api";
+import { runPythonCad } from "../cad/browserCad";
 import type {
   CadEngine,
   OpenScadParameter,
@@ -164,21 +165,17 @@ export function useCadImports({
     setConvertingCad(true);
     clearPreview();
     setError("");
-    setStatus("Converting CAD on server");
+    setStatus("Converting CAD in browser");
 
     try {
-      const response = await fetch(
-        `/api/cad/convert?format=${encodeURIComponent(format)}&filename=${encodeURIComponent(file.name)}&target=${conversionTarget === "openscad" ? "scad" : conversionTarget}`,
-        {
-          body: file,
-          headers: { "content-type": "application/octet-stream" },
-          method: "POST",
-          signal: controller.signal,
-        },
-      );
-      if (!response.ok) throw new Error(await apiError(response, "The CAD file could not be converted."));
-      const message = await response.json() as CadConversionResponse;
-      if (!message.source) throw new Error("The CAD service returned no reconstruction source.");
+      const message = await runPythonCad<CadConversionResponse>({
+        kind: "convert",
+        format,
+        filename: file.name,
+        target: conversionTarget === "openscad" ? "scad" : "build123d",
+        source: await file.arrayBuffer(),
+      }, controller.signal);
+      if (!message.source) throw new Error("The browser CAD engine returned no reconstruction source.");
 
       const outputExtension = message.engine === "scad" ? "scad" : "build123d.py";
       const outputName = `${file.name.replace(/\.(?:step|stp|iges|igs|brep)$/i, "")}.${outputExtension}`;

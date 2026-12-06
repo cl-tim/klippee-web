@@ -27,16 +27,16 @@ configurations in [Shared Configs](https://klippee.xyz/shared-configs), or open
 
 ## Install
 
-Start with the [Getting started guide](https://cl-tim.github.io/klippee-web/getting-started/). To self-host, download the Compose file, environment template and checksums from one [`selfhost-v*` release](https://github.com/cl-tim/klippee-web/releases), then follow the [self-hosting guide](https://cl-tim.github.io/klippee-web/operations/self-hosting/). From `selfhost-v0.1.4`, Compose pulls the prebuilt app and CAD images from GHCR; offline image archives are also available.
+Start with the [Getting started guide](https://cl-tim.github.io/klippee-web/getting-started/). To self-host, download the Compose file, environment template and checksums from one [`selfhost-v*` release](https://github.com/cl-tim/klippee-web/releases), then follow the [self-hosting guide](https://cl-tim.github.io/klippee-web/operations/self-hosting/). Compose pulls the prebuilt app image from GHCR. The same release also provides an offline image archive.
 
 Browse the [full documentation](https://cl-tim.github.io/klippee-web/) or read it locally under [`docs/`](docs/).
 
 ## License
 
-Klippee is licensed under GPL-2.0-or-later. Its native CAD container uses
+Klippee is licensed under GPL-2.0-or-later. Its browser CAD tools use
 OpenSCAD, build123d, and OpenCascade; see [NOTICE.md](NOTICE.md) and
 [`server/CAD_NOTICE.md`](server/CAD_NOTICE.md).
 
 ## Development
 
-For local setup and contribution instructions, see [Development](https://cl-tim.github.io/klippee-web/development/). The app uses Node.js, Vite, React, TypeScript, a Cloudflare Worker, and a Python CAD service.
+For local setup and contribution instructions, see [Development](https://cl-tim.github.io/klippee-web/development/). The app uses Node.js, Vite, React, TypeScript, a Cloudflare Worker, and browser CAD workers.

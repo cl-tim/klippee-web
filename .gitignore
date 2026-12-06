@@ -26,6 +26,7 @@ reference/
 
 # Node/Vite outputs
 node_modules/
+public/cad-runtime/
 dist/
 artifacts/
 .claude/

@@ -1,12 +1,15 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountStorageProvider } from "../../app/contexts/AccountStorageContext";
+import { runPythonCad } from "../cad/browserCad";
 import { OpenScadView } from "./OpenScadView";
 import { renderWithUi } from "../../test/uiTestUtils";
 
 vi.mock("./OpenScadViewer", () => ({
   OpenScadViewer: () => <div aria-label="Mock CAD preview" />,
 }));
+
+vi.mock("../cad/browserCad", () => ({ runPythonCad: vi.fn(), runScad: vi.fn() }));
 
 async function renderOpenScadView() {
   const result = renderWithUi(
@@ -100,8 +103,8 @@ describe("OpenSCAD workspace panels", () => {
   });
 
   it("keeps build123d as a separate reconstruction and render target", async () => {
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({
+    const engine = vi.mocked(runPythonCad).mockReset()
+      .mockResolvedValueOnce({
         bodyCount: 1,
         duration: 150,
         engine: "build123d",
@@ -118,12 +121,8 @@ describe("OpenSCAD workspace panels", () => {
         source: "import build123d as b3d\nbody_01_width = 10",
         triangleCount: 12,
         vertexCount: 8,
-      }), { headers: { "content-type": "application/json" }, status: 200 }))
-      .mockResolvedValueOnce(new Response(new Uint8Array(100), {
-        headers: { "content-type": "model/stl", "x-cad-duration-ms": "42" },
-        status: 200,
-      }));
-    vi.stubGlobal("fetch", fetchMock);
+      })
+      .mockResolvedValueOnce({ buffer: new ArrayBuffer(100), duration: 42 });
     await renderOpenScadView();
 
     expect(within(screen.getByRole("combobox", { name: "Reconstruction output" })).getAllByRole("option").map((option) => option.textContent)).toEqual(["OpenSCAD", "build123d"]);
@@ -138,9 +137,9 @@ describe("OpenSCAD workspace panels", () => {
     });
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringContaining("target=build123d"),
-        expect.objectContaining({ method: "POST" }),
+      expect(engine).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "convert", format: "step", target: "build123d", filename: "sample.step" }),
+        expect.any(AbortSignal),
       );
     });
     expect(await screen.findByRole("combobox", { name: "Entry file" })).toHaveValue("sample.build123d.py");
@@ -148,9 +147,9 @@ describe("OpenSCAD workspace panels", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Generate preview" }));
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenLastCalledWith(
-        "/api/cad/render-build123d?mode=preview",
-        expect.objectContaining({ method: "POST" }),
+      expect(engine).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: "build123d", mode: "preview", plan: { bodies: [], version: 1 } }),
+        expect.any(AbortSignal),
       );
     });
   });

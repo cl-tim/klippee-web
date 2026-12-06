@@ -9,7 +9,8 @@ const textSourcePaths = {
   cadModelAttribution: "src/features/cadEditors/attribution.ts",
   cadEditorLibraries: "src/features/cadEditors/libraries.ts",
   cadParameterControl: "src/features/cadEditors/ParameterControl.tsx",
-  cadService: "server/cad_app.py",
+  pythonCad: "server/browser_cad.py",
+  openScadWorker: "src/features/cad/openScad.worker.ts",
   css: "src/styles.css",
   editor: "src/KlipperEditor.tsx",
   indexHtml: "index.html",
@@ -71,7 +72,8 @@ const {
   cadEditorLibraries,
   cadModelAttribution,
   cadParameterControl,
-  cadService,
+  pythonCad,
+  openScadWorker,
   css,
   editor,
   favicon,
@@ -244,14 +246,14 @@ assert(app.includes("<OpenScadView"), "OpenSCAD Studio route is missing");
 assert(
   app.includes("<ScadToBuild123dView")
     && app.includes('path="/scad-to-build123d"')
-    && scadConverterView.includes('fetch("/api/cad/convert-scad"')
+    && scadConverterView.includes('kind: "flattened"')
     && scadConverterView.includes('className="scad-converter-workspace"')
     && css.includes(".scad-converter-panes"),
   "The OpenSCAD to build123d converter route, view, and layout must stay wired together",
 );
 assert(
-  cadService.includes('@app.post("/api/convert-scad")')
-    && cadService.includes("stage_scad_files(payload.get(\"files\")")
+  pythonCad.includes("convert_csg(payload")
+    && openScadWorker.includes("safePath(request.mainFile)")
     && scadConverter.includes("def convert_csg")
     && scadConverter.includes("_unsupported"),
   "OpenSCAD to build123d conversion must reuse the validated file staging and report unsupported operations",
@@ -271,8 +273,8 @@ assert(
 assert(
   parametricCadEditor.includes('render("preview")')
     && parametricCadEditor.includes('render("export")')
-    && parametricCadEditor.includes('fetch(`/api/cad/render?mode=${mode}`'),
-  "Focused CAD editors must preview and export through the transient CAD service",
+    && parametricCadEditor.includes("runScad"),
+  "Focused CAD editors must preview and export in the browser worker",
 );
 assert(
   cadEditorLibraries.includes('id: "gridfinity-rebuilt-bin"')
@@ -302,14 +304,14 @@ assert(openScadView.includes("parseOpenScadParameters"), "OpenSCAD Customizer pa
 assert(cadParameterControl.includes("parameter.description"), "OpenSCAD parameter descriptions are not rendered");
 assert(openScadView.includes('render("preview")') && openScadView.includes('render("export")'), "OpenSCAD preview and export flows must stay separate");
 assert(!openScadView.includes('"Fine"'), "OpenSCAD Studio should not expose selectable render quality");
-assert(openScadView.includes('fetch(`/api/cad/${endpoint}?mode=${mode}`'), "CAD rendering must use the transient CAD API");
+assert(openScadView.includes("runScad"), "CAD rendering must use the browser worker");
 assert(
-  openScadView.includes('`render-${currentEngine}`')
-    && cadService.includes('@app.post("/api/render-build123d")'),
-  "build123d rendering must use a constrained transient API",
+  openScadView.includes('kind: "build123d"')
+    && pythonCad.includes("render_build123d_payload(payload") ,
+  "build123d rendering must use the validated reconstruction plan",
 );
 assert(
-  openScadImportsHook.includes('target=${conversionTarget === "openscad" ? "scad" : conversionTarget}')
+  openScadImportsHook.includes('kind: "convert"')
     && openScadView.includes('<NativeSelect') && openScadView.includes('aria-label="Reconstruction output"') && openScadView.includes('value: "build123d"') && openScadView.includes('setConversionTarget(value'),
   "CAD reconstruction target selection is missing",
 );
@@ -341,9 +343,8 @@ assert(
   normalizedCss.includes(".openscad-source-editor {\n  flex: 1;\n  min-height: 0;"),
   "OpenSCAD source editor must scroll instead of increasing the page height",
 );
-assert(cadService.includes('"storage": "none"'), "CAD health must explicitly report that storage is disabled");
-assert(cadService.includes("TemporaryDirectory"), "CAD processing must use temporary workspaces");
-assert(cadService.includes('24 if mode == \'preview\' else 48'), "OpenSCAD previews should use Draft facets and exports should use Normal facets");
+assert(pythonCad.includes("TemporaryDirectory"), "CAD processing must use temporary workspaces");
+assert(openScadWorker.includes('request.mode === "preview" ? 24 : 48'), "OpenSCAD previews should use Draft facets and exports should use Normal facets");
 assert(app.includes("<OrcaWorkspaceView"), "Orca workspace route is missing");
 assert(orcaWorkspaceView.includes("export function OrcaWorkspaceView"), "Orca workspace view should live in the workflow feature module");
 assert(!orcaWorkspaceView.includes("usePrinterContext") && !orcaWorkspaceView.includes("assignCompanionAssetsToPrinter"), "Orca profile library must stay independent of the selected physical printer");

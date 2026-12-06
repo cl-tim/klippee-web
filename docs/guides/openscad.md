@@ -5,9 +5,9 @@ Underware components. Each editor opens with its model library, parameters, 3D
 preview, and STL export in one workspace. The OpenGrid Underware editor includes
 the explored Underware 2.0 and Monokini SCAD sets. The Gridfinity editor uses
 the pinned, unmodified bin, Lite bin, and baseplate generators from
-[Gridfinity Rebuilt in OpenSCAD](https://github.com/kennetek/gridfinity-rebuilt-openscad)
-instead of approximate Klippee geometry. Those generators share a utility and a
-constants file, which Klippee sends alongside whichever generator is selected.
+[Gridfinity Rebuilt in OpenSCAD](https://github.com/kennetek/gridfinity-rebuilt-openscad).
+Those generators share a utility and a constants file, which Klippee loads with
+the selected generator.
 The OpenGrid editor uses the supplied `openGrid.scad` generator by
 BlackjackDuck (Andy), replacing Klippee's earlier approximate panel and
 accessory geometry with its real Full, Lite, print-stack, and fill-space
@@ -20,16 +20,11 @@ options.
 2. Choose the component type in the left panel.
 3. Adjust its dimensions and fit controls in the right panel.
 4. Generate and inspect the interactive preview.
-5. Export the STL. Klippee performs a fresh export render and returns it
-   directly to the browser.
+5. Export the STL. Klippee generates the export locally and downloads it.
 
-CAD requests use temporary server directories. Source files, generated source,
-parameter values, and generated STL data are not written to D1 or R2 and are
-discarded after each response. Signing in does not change that behavior.
-
-The focused editors remember the selected component and its parameter values in
-that browser. Their pre-loaded sources are sent only when previewing or
-exporting.
+CAD generation runs in browser workers. The first operation loads the engine
+from Klippee. The focused editors remember the selected component and its
+parameter values in that browser.
 
 ## Advanced OpenSCAD Workspace
 
@@ -71,9 +66,8 @@ quietly wrong about geometry, and they are listed with a coverage percentage
 after conversion. Enumerated values are reported per operation rather than as a
 single pass or fail.
 
-Conversion itself needs only OpenSCAD. The output is source text and nothing
-executes it server-side, so it does not use the build123d install that the
-reconstruction renderer depends on.
+The browser runs OpenSCAD and translates the flattened tree in Python. The
+converted Python is source text for download.
 
 ## CAD Conversion
 
@@ -90,22 +84,15 @@ conversion, and reference geometry can be hidden with `show_reference_parts`.
 It is intended as a scaffold for replacing unresolved modules, not as a claim
 that sketches, constraints, fillets, or the original feature tree were recovered.
 
-Uploads are limited to 64 MB. OpenSCAD render requests may contain up to 64
-source files. Public URL imports may contain up to 64 files, 1 MB per file and
-8 MB in total. Production allows 20 CAD operations per source address per
-minute, while conversion and rendering still run one at a time per CAD
-container. OpenSCAD source may include other `.scad` files supplied in the same
-request; external file imports and absolute paths are rejected.
+You can open STEP, IGES, and BREP files up to 64 MiB locally. Public URL
+imports support up to 64 SCAD files, 1 MB per file and 8 MB total. OpenSCAD
+resolves includes from the workspace and the bundled BOSL2 library.
 
-### Python CAD safety boundary
+### build123d previews
 
-build123d reconstruction produces a standalone `.py` file for
-download, but browser source is never submitted for execution. Preview and
-export requests contain only the validated reconstruction plan and typed
-parameter values. A child-process renderer translates that plan through direct
-build123d API calls. It does not execute downloaded or browser-displayed Python. Generated
-Python remains editable output without exposing a general-purpose remote
-Python runner.
+The browser uses build123d to render the validated reconstruction plan and its
+typed parameter values. The generated Python is displayed as read-only source
+and can be downloaded for local editing.
 
 ## Parameter Detection
 
@@ -134,27 +121,18 @@ models that generate labels.
 
 ## Local Development
 
-Install both Python requirement sets with `npm run setup:dev`, then run the CAD
-API and Vite in separate terminals:
-
-```bash
-npm run dev:cad
-npm run dev
-```
-
-Native OpenSCAD and build123d rendering are available in the
-production container. For an equivalent local Linux runtime, use
-`npm run docker:cad:build` followed by `npm run docker:cad:run`.
+Run `npm run setup:dev` and `npm run dev`. The development server and
+production build prepare the same pinned runtime assets. OpenSCAD and
+Pyodide/OpenCascade run in separate browser workers. Their worker responses
+permit WebAssembly compilation through CSP. The app document keeps the normal
+script policy. The native Python environment supports geometry regression tests.
 
 ## Licensing
 
-Klippee is licensed under GPL-2.0-or-later. Native runtime licensing and source
+Klippee is licensed under GPL-2.0-or-later. Browser runtime licensing and source
 links are recorded in `NOTICE.md` and `server/CAD_NOTICE.md`. User-provided CAD
 and generated geometry retain their own rights and are never published or
 stored automatically.
 
-build123d is Apache-2.0 licensed and is installed in the CAD container for
-reconstruction rendering. The OpenSCAD converter does not rely on it: converted
-output is returned as source text and is never executed server-side, so running
-that output only needs build123d wherever you run it. Converted source inherits
-the rights of the OpenSCAD script it came from.
+build123d is Apache-2.0 licensed. Install it locally to run downloaded Python
+source. Converted source inherits the rights of the OpenSCAD script it came from.

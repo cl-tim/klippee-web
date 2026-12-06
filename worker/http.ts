@@ -2,7 +2,7 @@ import { maxJsonBodyBytes, oauthStateCookieName, sessionCookieName } from "./con
 import type { Env } from "./types";
 import { viteNoncePlaceholder } from "./viteNonce";
 
-export function securityHeaders(scriptNonce?: string) {
+export function securityHeaders(scriptNonce?: string, allowWasm = false) {
   return {
     "content-security-policy": [
       "default-src 'self'",
@@ -13,7 +13,7 @@ export function securityHeaders(scriptNonce?: string) {
       "frame-ancestors 'none'",
       "img-src 'self' https: data:",
       "object-src 'none'",
-      `script-src 'self' https://static.cloudflareinsights.com/beacon.min.js${scriptNonce ? ` 'nonce-${scriptNonce}'` : ""}`,
+      `script-src 'self' https://static.cloudflareinsights.com/beacon.min.js${scriptNonce ? ` 'nonce-${scriptNonce}'` : ""}${allowWasm ? " 'wasm-unsafe-eval'" : ""}`,
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     ].join("; "),
     "permissions-policy": "camera=(), geolocation=(), microphone=(), payment=(), usb=()",
@@ -49,7 +49,10 @@ export function redirect(location: string, headers?: HeadersInit) {
   });
 }
 
-export function withSecurityHeaders(response: Response, { viteDevelopment = false }: { viteDevelopment?: boolean } = {}) {
+export function withSecurityHeaders(response: Response, { viteDevelopment = false, allowWasm = false }: {
+  viteDevelopment?: boolean;
+  allowWasm?: boolean;
+} = {}) {
   const headers = new Headers(response.headers);
   const isHtml = headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() === "text/html";
   // Cloudflare reads the response CSP and copies this nonce onto its injected
@@ -60,7 +63,7 @@ export function withSecurityHeaders(response: Response, { viteDevelopment = fals
     headers.delete("etag");
     headers.delete("last-modified");
   }
-  for (const [name, value] of Object.entries(securityHeaders(scriptNonce))) {
+  for (const [name, value] of Object.entries(securityHeaders(scriptNonce, allowWasm && !isHtml))) {
     headers.set(name, value);
   }
   const secured = new Response(response.body, {

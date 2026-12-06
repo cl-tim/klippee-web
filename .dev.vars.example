@@ -1,5 +1,4 @@
 APP_ORIGIN="http://localhost:5173"
-CAD_API_BASE="http://127.0.0.1:8791"
 SESSION_SECRET="dev-session-secret-change-me"
 # Set to "1" to skip OAuth and auto-sign-in as "Local Developer" on localhost.
 # This lets you test all authenticated views without GitHub/Discord credentials.

@@ -33,7 +33,6 @@ export function readConfig(env) {
     dataDirectory: resolve(env.KLIPPEE_DATA_DIR ?? "self-hosted/data"),
     bindings: Object.fromEntries([
       ["APP_ORIGIN", origin.origin],
-      ["CAD_API_BASE", env.CAD_API_BASE ?? "http://cad:8080"],
       ["LOCAL_AUTH_BYPASS", "0"],
       ["SELF_HOSTED_AUTH_MODE", authMode],
       ...["SESSION_SECRET", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", "LOG_IMPROVEMENT_REVIEW_TOKEN", "STORAGE_MAINTENANCE_TOKEN"]

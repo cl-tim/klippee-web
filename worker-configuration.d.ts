@@ -11,13 +11,12 @@ interface __BaseEnv_Env {
 	PACKAGE_RATE_LIMITER: RateLimit;
 	ASSETS: Fetcher;
 	APP_ORIGIN: "https://klippee.example.com";
-	CAD_CONTAINER: DurableObjectNamespace<import("./worker/index").CadEngineContainer>;
 	CANONICAL_BLOB_RECLAIMER: DurableObjectNamespace<import("./worker/index").CanonicalBlobReclaimer>;
 }
 declare namespace Cloudflare {
 	interface GlobalProps {
 		mainModule: typeof import("./worker/index");
-		durableNamespaces: "CadEngineContainer" | "CanonicalBlobReclaimer";
+		durableNamespaces: "CanonicalBlobReclaimer";
 	}
 	interface Env extends __BaseEnv_Env {}
 }

@@ -1,13 +1,12 @@
 from collections import Counter
-from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import struct
 import unittest
 from zipfile import ZipFile
 
-from fastapi.testclient import TestClient
-
-from server.cad_app import app
 from server.gridfinity_layout import GridfinityDesignError, parse_bin
+from server.gridfinity_runner import render
 
 
 def mesh_bounds(test, data):
@@ -53,23 +52,20 @@ class GridfinityBinTests(unittest.TestCase):
             "x": 2, "y": 2, "z": 2,
             "rows": [{"compartments": [{"label": "M2 × 3", "depth": 35}, {"label": "Ø3.5 inserts"}]}],
         }
-        with TestClient(app) as client:
-            response = client.post("/api/gridfinity-bin?mode=inlay", json=design)
-        self.assertEqual(response.status_code, 200, response.text if not response.is_success else "")
-        self.assertEqual(response.headers["content-type"], "application/zip")
-        with ZipFile(BytesIO(response.content)) as download:
-            self.assertEqual(download.namelist(), ["bin.stl", "labels.stl"])
-            bin_bounds = mesh_bounds(self, download.read("bin.stl"))
-            label_bounds = mesh_bounds(self, download.read("labels.stl"))
+        with TemporaryDirectory() as temporary:
+            output = Path(temporary) / "tray.zip"
+            render(parse_bin(design), "inlay", output)
+            with ZipFile(output) as download:
+                self.assertEqual(download.namelist(), ["bin.stl", "labels.stl"])
+                bin_bounds = mesh_bounds(self, download.read("bin.stl"))
+                label_bounds = mesh_bounds(self, download.read("labels.stl"))
         self.assertEqual(bin_bounds, ((0, 83.5), (0, 83.5), (0, 17.8)))
         self.assertEqual(label_bounds[2], (12.9, 13.5))
         self.assertTrue(all(0 < low < high < 83.5 for low, high in label_bounds[:2]))
 
     def test_invalid_dimensions_are_rejected_before_rendering(self):
-        with TestClient(app) as client:
-            response = client.post("/api/gridfinity-bin", json={"x": 0.5, "y": 2, "z": 2})
-        self.assertEqual(response.status_code, 422)
-        self.assertIn("X width", response.json()["detail"])
+        with self.assertRaisesRegex(GridfinityDesignError, "X width"):
+            parse_bin({"x": 0.5, "y": 2, "z": 2})
 
     def test_accepts_the_displayed_round_number_at_a_dimension_limit(self):
         layout = parse_bin({

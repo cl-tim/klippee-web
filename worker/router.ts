@@ -82,7 +82,6 @@ import {
 import { createSyncToken, deleteSyncToken, listSyncTokens } from "./routes/syncTokens";
 import { deletePrivatePackage, listPrivatePackagesForManagement } from "./routes/privatePackageDeletion";
 import { deleteCompanionAsset } from "./routes/companionAssetDeletion";
-import { proxyCad } from "./routes/cad";
 import { importScadFromUrl } from "./routes/scadImports";
 import {
   listCanonicalReclaimsForMaintenance,
@@ -125,9 +124,6 @@ async function listPackagesRoute(request: Request, env: Env, _params: unknown, u
 const routes: Route[] = [
   // Bounded remote OpenSCAD import (must precede the stateless CAD wildcard)
   { method: "POST", pattern: "/api/cad/import-scad", handler: (req, env) => importScadFromUrl(req, env) },
-
-  // Stateless CAD proxy (catches any sub-path)
-  { method: ["GET", "HEAD", "POST", "OPTIONS"], pattern: "/api/cad/*", handler: (req, env, params) => proxyCad(req, env, params.rest.split("/")) },
 
   // Auth + session
   { method: "GET", pattern: "/api/auth/me", handler: authMe },

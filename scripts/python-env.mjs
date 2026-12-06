@@ -12,7 +12,6 @@ const venvPython =
 const python = existsSync(venvPython) ? venvPython : process.env.PYTHON || "python";
 const commands = {
   "test-orca": ["-B", "-m", "unittest", "discover", "--start-directory", "plugins/orcaslicer", "--pattern", "test_*.py"],
-  "dev-cad": ["-m", "uvicorn", "server.cad_app:app", "--host", "127.0.0.1", "--port", "8791"],
   // Discovery rather than a named module, so new server/tests files are picked
   // up by `npm run check` without editing this list.
   "test-cad": ["-m", "unittest", "discover", "--start-directory", "server/tests", "--top-level-directory", "."],

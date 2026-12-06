@@ -3,9 +3,5 @@ services:
     extends:
       file: compose.example.yaml
       service: app
-  cad:
-    extends:
-      file: compose.example.yaml
-      service: cad
 volumes:
   klippee-data:

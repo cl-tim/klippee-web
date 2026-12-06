@@ -53,46 +53,30 @@ jobs:
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.licenses=GPL-2.0-or-later
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: Dockerfile.cad
-          platforms: linux/amd64
-          load: true
-          tags: ${{ steps.images.outputs.cad }}
-          labels: |
-            org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-      - name: Verify Compose images before publishing
+      - name: Verify Compose image before publishing
         env:
           APP_IMAGE: ${{ steps.images.outputs.app }}
-          CAD_IMAGE: ${{ steps.images.outputs.cad }}
-        run: node scripts/self-host-container-smoke.mjs "$APP_IMAGE" "$CAD_IMAGE"
+        run: node scripts/self-host-container-smoke.mjs "$APP_IMAGE"
       - name: Log in to GHCR
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Push verified images sequentially
+      - name: Push verified image
         env:
           APP_IMAGE: ${{ steps.images.outputs.app }}
-          CAD_IMAGE: ${{ steps.images.outputs.cad }}
-        run: |
-          docker push "$APP_IMAGE"
-          docker push "$CAD_IMAGE"
-      - name: Verify anonymous access to both images
+        run: docker push "$APP_IMAGE"
+      - name: Verify anonymous access to the image
         run: node scripts/self-host-release.mjs verify-public
       - name: Prepare release files
         env:
           RELEASE_TAG: ${{ github.ref_name }}
           APP_IMAGE: ${{ steps.images.outputs.app }}
-          CAD_IMAGE: ${{ steps.images.outputs.cad }}
         run: |
           node scripts/self-host-release.mjs prepare
           git archive --format=tar.gz --prefix=klippee/ -o "release/klippee-$RELEASE_TAG-source.tar.gz" HEAD
           docker image save "$APP_IMAGE" | gzip -1 > release/klippee-app-linux-amd64.tar.gz
-          docker image save "$CAD_IMAGE" | gzip -1 > release/klippee-cad-linux-amd64.tar.gz
           cd release
           sha256sum compose.yaml default.env.example SELF-HOSTING.md LICENSE NOTICE.md *.tar.gz > SHA256SUMS
       - name: Publish prerelease
@@ -100,4 +84,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$RELEASE_TAG" --verify-tag --prerelease --title "Klippee $RELEASE_TAG" --notes "Experimental single-server Docker Compose release for Linux AMD64. Download compose.yaml and default.env.example, configure .env, then run docker compose pull and docker compose up -d --no-build. App and CAD images are public on GHCR; no login or local build is required. Image archives are also provided for offline installation. Read SELF-HOSTING.md before installation." release/compose.yaml release/default.env.example release/SELF-HOSTING.md release/LICENSE release/NOTICE.md release/SHA256SUMS release/*.tar.gz
+          gh release create "$RELEASE_TAG" --verify-tag --prerelease --title "Klippee $RELEASE_TAG" --notes "Experimental single-server Docker Compose release for Linux AMD64. Download compose.yaml and default.env.example, configure .env, then run docker compose pull and docker compose up -d --no-build. The app image is public on GHCR and is also provided as an offline archive. Read SELF-HOSTING.md before installation." release/compose.yaml release/default.env.example release/SELF-HOSTING.md release/LICENSE release/NOTICE.md release/SHA256SUMS release/*.tar.gz

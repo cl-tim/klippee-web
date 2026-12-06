@@ -9,6 +9,9 @@ export const primaryTabs = [
   "Slicer",
   "Registry",
   "Diagnostics",
+] as const;
+
+export const cadTabs = [
   "Gridfinity",
   "OpenGrid",
   "Underware",

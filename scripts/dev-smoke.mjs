@@ -76,6 +76,12 @@ try {
   await page.goto(baseUrl, { waitUntil: "commit" });
   await page.getByRole("heading", { name: "Sign in required", exact: true }).waitFor({ timeout: 90_000 });
   console.log("ok - default route mounts under the real development security policy");
+  const cadNav = page.getByRole("group", { name: "CAD", exact: true });
+  await cadNav.getByText("CAD", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Collapse app menu" }).click();
+  await cadNav.getByText("CAD", { exact: true }).waitFor();
+  await cadNav.getByRole("link", { name: "OpenGrid Editor", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Expand app menu" }).click();
   await page.goto(new URL("/openscad-studio", baseUrl).href, { waitUntil: "commit" });
   await page.getByLabel("CAD source panel", { exact: true }).waitFor({ timeout: 90_000 });
   assert.ok((await page.getByRole("textbox", { name: /Source/ }).inputValue()).includes("cube("));
@@ -91,9 +97,18 @@ try {
   assert.notEqual((await studioStatus.textContent()).split(" · ")[1], originalStudioSize);
   console.log("ok - OpenSCAD previews automatically and renders text after a source edit under CSP");
 
-  await page.goto(new URL("/opengrid", baseUrl).href, { waitUntil: "commit" });
+  const desktop = page.viewportSize();
+  assert.ok(desktop);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const openMenu = page.getByRole("button", { name: "Open navigation menu" });
+  await openMenu.click();
+  await cadNav.getByRole("link", { name: "OpenGrid Editor", exact: true }).click();
+  await openMenu.waitFor();
+  await page.setViewportSize(desktop);
   const liteTile = page.getByRole("button", { name: "Lite Tile", exact: true, pressed: true });
   await liteTile.waitFor({ timeout: 60_000 });
+  assert.equal(await cadNav.getByRole("link", { name: "OpenGrid Editor", exact: true }).getAttribute("aria-current"), "page");
+  console.log("ok - the CAD sidebar group works in expanded, collapsed, and mobile navigation");
   const panelStatus = page.getByRole("status").filter({ hasText: /^Preview ready/ });
   await panelStatus.waitFor({ timeout: 60_000 });
   const originalSize = (await panelStatus.textContent()).split(" · ")[1];

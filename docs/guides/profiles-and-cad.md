@@ -32,7 +32,7 @@ and any other content before sharing.
 ## Generate parametric CAD components
 
 Open **Gridfinity Editor**, **OpenGrid Editor**, or **OpenGrid Underware
-Editor** for transient parametric CAD work.
+Editor** under **CAD** in the sidebar.
 
 1. Select the type of component from the library on the left.
 2. Adjust the component parameters on the right.

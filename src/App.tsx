@@ -22,7 +22,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { ActionIcon, Alert, AppShell as MantineAppShell, Button, Group, NavLink, ScrollArea, Stack, Text } from "@mantine/core";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useMatch } from "react-router";
-import { klippeeDocumentationUrl, klippeeSourceUrl, primaryTabs, tabLabels, tabPaths } from "./app/constants";
+import { cadTabs, klippeeDocumentationUrl, klippeeSourceUrl, primaryTabs, tabLabels, tabPaths } from "./app/constants";
 import { CreditsView } from "./app/CreditsView";
 import { AccountStorageProvider } from "./app/contexts/AccountStorageContext";
 import { KlippeeProvider } from "./app/contexts/KlippeeProvider";
@@ -40,6 +40,7 @@ import {
   SlicerWorkspaceView as KlipperWorkspaceView,
 } from "./features/workflows/WorkflowViews";
 import { createAppQueryClient } from "./app/queryClient";
+import type { Tab } from "./app/types";
 import { UiProvider } from "./app/UiProvider";
 import { Separator } from "./components/ui/separator";
 import { loadGlobalStored, saveGlobalStored } from "./storage";
@@ -49,6 +50,17 @@ const OpenScadView = lazy(() => import("./features/openscad/OpenScadView").then(
 const ScadToBuild123dView = lazy(() => import("./features/scadConverter/ScadToBuild123dView").then((module) => ({ default: module.ScadToBuild123dView })));
 const LogDiagnosticsView = lazy(() => import("./features/logDiagnostics/LogDiagnosticsView").then((module) => ({ default: module.LogDiagnosticsView })));
 const PublicAssetView = lazy(() => import("./features/workflows/PublicAssetView").then((module) => ({ default: module.PublicAssetView })));
+
+const tabIcons = {
+  Diagnostics: FileSearch,
+  Gridfinity: Grid3X3,
+  OpenGrid: LayoutGrid,
+  Printers: Printer,
+  Registry: BookOpen,
+  Setup: CheckCircle2,
+  Slicer: FileSliders,
+  Underware: Cable,
+};
 
 export function App() {
   return (
@@ -153,6 +165,27 @@ function AppShell() {
     }
   }
 
+  function renderTab(tab: Tab) {
+    const active = activePrimaryTab === tab;
+    const Icon = tabIcons[tab];
+    return (
+      <NavLink
+        active={active}
+        aria-current={active ? "page" : undefined}
+        aria-label={tabLabels[tab]}
+        className={active ? "tab is-active" : "tab"}
+        component={Link}
+        key={tab}
+        label={tabLabels[tab]}
+        leftSection={<Icon aria-hidden="true" size={20} />}
+        onClick={handleNavigationSelect}
+        styles={sidebarLinkStyles}
+        title={appNavigationExpanded ? undefined : tabLabels[tab]}
+        to={tabPaths[tab]}
+      />
+    );
+  }
+
   function toggleAppNavigation() {
     const nextExpanded = !appNavigationExpanded;
     setAppNavigationExpanded(nextExpanded);
@@ -240,33 +273,11 @@ function AppShell() {
             </div>
           </div>
           <nav className="tab-list" aria-label="Primary" id="primary-navigation">
-            {primaryTabs.map((tab) => (
-              <NavLink
-                component={Link}
-                active={activePrimaryTab === tab}
-                aria-current={activePrimaryTab === tab ? "page" : undefined}
-                aria-label={tabLabels[tab]}
-                className={activePrimaryTab === tab ? "tab is-active" : "tab"}
-                key={tab}
-                onClick={handleNavigationSelect}
-                title={appNavigationExpanded ? undefined : tabLabels[tab]}
-                to={tabPaths[tab]}
-                label={tabLabels[tab]}
-                styles={sidebarLinkStyles}
-                leftSection={(
-                  <>
-                    {tab === "Setup" && <CheckCircle2 size={20} />}
-                    {tab === "Slicer" && <FileSliders size={20} />}
-                    {tab === "Printers" && <Printer size={20} />}
-                    {tab === "Registry" && <BookOpen size={20} />}
-                    {tab === "Diagnostics" && <FileSearch size={20} />}
-                    {tab === "Gridfinity" && <Grid3X3 size={20} />}
-                    {tab === "OpenGrid" && <LayoutGrid size={20} />}
-                    {tab === "Underware" && <Cable size={20} />}
-                  </>
-                )}
-              />
-            ))}
+            {primaryTabs.map(renderTab)}
+            <div className="sidebar-nav-group" role="group" aria-labelledby="sidebar-cad-label">
+              <span className="sidebar-nav-group-label" id="sidebar-cad-label">CAD</span>
+              {cadTabs.map(renderTab)}
+            </div>
           </nav>
         </MantineAppShell.Section>
         <MantineAppShell.Section className="sidebar-auth-slot">

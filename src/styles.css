@@ -1701,6 +1701,21 @@ body.is-resizing-openscad * {
   margin-top: 12px;
 }
 
+.sidebar-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.sidebar-nav-group-label {
+  padding: 4px 12px 2px;
+  color: var(--muted-foreground);
+  font-size: var(--text-secondary);
+  font-weight: 600;
+}
+
 .tab {
   display: flex;
   align-items: center;
@@ -1797,6 +1812,14 @@ body.is-resizing-openscad * {
   .sidebar.is-collapsed .tab-list {
     align-items: center;
     margin-top: 16px;
+  }
+
+  .sidebar.is-collapsed .sidebar-nav-group {
+    align-items: center;
+  }
+
+  .sidebar.is-collapsed .sidebar-nav-group-label {
+    padding-inline: 0;
   }
 
   .sidebar.is-collapsed .tab {

@@ -32,9 +32,11 @@ describe("App shell", () => {
     expect(screen.getByRole("link", { name: "Orca Workspace" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Shared Configs" })).toHaveAttribute("href", "/shared-configs");
     expect(screen.getByRole("link", { name: "Log Diagnostics" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Gridfinity Editor" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "OpenGrid Editor" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "OpenGrid Underware Editor" })).toBeInTheDocument();
+    const primaryNav = screen.getByRole("navigation", { name: "Primary" });
+    const cadNav = within(primaryNav).getByRole("group", { name: "CAD", exact: true });
+    expect(within(cadNav).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+      "/gridfinity", "/opengrid", "/opengrid-underware",
+    ]);
 
     const support = screen.getByRole("link", { name: /support me/i });
     expect(support).toHaveAttribute("href", "https://ko-fi.com/tquinn");
@@ -202,6 +204,7 @@ describe("App shell", () => {
 
     expect(screen.getByRole("button", { name: "Close navigation menu" })).toHaveAttribute("aria-expanded", "true");
     expect(shellNav).toHaveClass("is-menu-open");
+    expect(within(shellNav).getByRole("group", { name: "CAD", exact: true })).toBeInTheDocument();
     expect(within(shellNav).getByRole("link", { name: "Documentation" })).toHaveAttribute(
       "href",
       "https://cl-tim.github.io/klippee-web/",
@@ -230,6 +233,8 @@ describe("App shell", () => {
 
     expect(shell).toHaveClass("is-navigation-collapsed");
     expect(shellNav).toHaveClass("is-collapsed");
+    const cadNav = within(shellNav).getByRole("group", { name: "CAD", exact: true });
+    expect(within(cadNav).getByRole("link", { name: "OpenGrid Editor" })).toHaveAttribute("title", "OpenGrid Editor");
     expect(screen.getByRole("link", { name: "Documentation" })).toHaveAttribute(
       "href",
       "https://cl-tim.github.io/klippee-web/",

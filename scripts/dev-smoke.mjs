@@ -60,6 +60,33 @@ function assertFlushStackingLip(stl) {
   assert.ok(step < 0.002, `Expected a flush stacking lip, found a ${step.toFixed(4)} mm step`);
 }
 
+function assertFullWidthLabelShelf(stl) {
+  const view = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
+  const intervals = [];
+  // Section through the flat label surface of the default 2×1×6 bin.
+  const shelfHeight = 40.8;
+  const shelfDepth = 10;
+  const tolerance = 0.002;
+  for (let facet = 84; facet < stl.byteLength; facet += 50) {
+    const points = [12, 24, 36].map((offset) => [0, 4, 8].map((axis) =>
+      view.getFloat32(facet + offset + axis, true)));
+    if (points.some((point) => Math.abs(point[2] - shelfHeight) > tolerance)) continue;
+    const crossings = [];
+    for (const [i, [x, y]] of points.entries()) {
+      const [nextX, nextY] = points[(i + 1) % 3];
+      if (shelfDepth < Math.min(y, nextY) || shelfDepth >= Math.max(y, nextY)) continue;
+      crossings.push(x + (nextX - x) * (shelfDepth - y) / (nextY - y));
+    }
+    if (crossings.length === 2) intervals.push(crossings.sort((a, b) => a - b));
+  }
+  let end = -38;
+  for (const [left, right] of intervals.sort(([a], [b]) => a - b)) {
+    if (left > end + tolerance) break;
+    end = Math.max(end, right);
+  }
+  assert.ok(end >= 38, `Expected a continuous label shelf across the bin, got to x=${end.toFixed(2)} mm`);
+}
+
 // Exercise the actual Cloudflare/Vite configuration. The general UI smoke
 // runner intentionally omits the Worker and cannot catch its HTML CSP errors.
 let server;
@@ -207,7 +234,7 @@ try {
   assert.equal(await page.getByRole("textbox", { name: "Width", exact: true }).inputValue(), "2");
   assert.equal(await page.getByRole("textbox", { name: "Depth", exact: true }).inputValue(), "1");
   const labelTab = page.getByRole("combobox", { name: "Label tab", exact: true });
-  assert.equal(await labelTab.inputValue(), "Auto");
+  assert.equal(await labelTab.inputValue(), "Full");
   await panelStatus.waitFor({ timeout: 60_000 });
   const previewStl = async () => Uint8Array.from(await page.evaluate(() => Array.from(globalThis.gridfinityPreview)));
   const exportStl = async () => {
@@ -215,22 +242,24 @@ try {
     await page.getByRole("button", { name: "Export STL", exact: true }).click();
     return readFile(await (await stl).path());
   };
-  const autoPreview = await previewStl();
-  const autoExport = await exportStl();
-  const autoPreviewVolume = closedMeshVolume(autoPreview);
-  const autoExportVolume = closedMeshVolume(autoExport);
-  assertFlushStackingLip(autoPreview);
-  assertFlushStackingLip(autoExport);
+  const fullPreview = await previewStl();
+  const fullExport = await exportStl();
+  const fullPreviewVolume = closedMeshVolume(fullPreview);
+  const fullExportVolume = closedMeshVolume(fullExport);
+  assertFlushStackingLip(fullPreview);
+  assertFlushStackingLip(fullExport);
+  assertFullWidthLabelShelf(fullPreview);
+  assertFullWidthLabelShelf(fullExport);
   await labelTab.selectOption("None");
   await panelStatus.waitFor({ timeout: 60_000 });
-  assert.ok(autoPreviewVolume > closedMeshVolume(await previewStl()) + 100, "Auto must add a label tab to the 2×1 preview");
-  assert.ok(autoExportVolume > closedMeshVolume(await exportStl()) + 100, "Auto must add a label tab to the 2×1 exported STL");
-  await labelTab.selectOption("Auto");
-  console.log("ok - Gridfinity 2×1 preview and export have a solid Auto label tab and a flush stacking lip");
+  assert.ok(fullPreviewVolume > closedMeshVolume(await previewStl()) + 100, "Full must add a label tab to the 2×1 preview");
+  assert.ok(fullExportVolume > closedMeshVolume(await exportStl()) + 100, "Full must add a label tab to the 2×1 exported STL");
+  await labelTab.selectOption("Full");
+  console.log("ok - Gridfinity 2×1 preview and export have a full-width label shelf and a flush stacking lip");
 
   await page.getByRole("textbox", { name: "Height", exact: true }).fill("1.5");
   await panelStatus.waitFor({ timeout: 60_000 });
-  assert.ok(closedMeshVolume(await exportStl()) < autoExportVolume, "The shallow 1.5-unit bin must still export");
+  assert.ok(closedMeshVolume(await exportStl()) < fullExportVolume, "The shallow 1.5-unit bin must still export");
   await page.getByRole("button", { name: "Reset parameters", exact: true }).click();
 
   await page.getByRole("button", { name: "Lite Bins", exact: true }).click();

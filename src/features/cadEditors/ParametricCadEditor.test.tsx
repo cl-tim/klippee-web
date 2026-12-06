@@ -67,6 +67,7 @@ describe("focused CAD editors", () => {
     ]);
     expect(components.getByRole("button", { name: "Bins", exact: true })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("heading", { name: "Bins", exact: true })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Label tab", exact: true })).toHaveValue("Full");
     const width = () => screen.getByRole("textbox", { name: "Width", exact: true });
     expect(width()).toHaveValue("2");
     fireEvent.change(width(), { target: { value: "3" } });
@@ -78,6 +79,34 @@ describe("focused CAD editors", () => {
     renderWithUi(<ParametricCadEditor kind="gridfinity" />);
     expect(screen.getByRole("button", { name: "Bins", exact: true })).toHaveAttribute("aria-pressed", "true");
     expect(width()).toHaveValue("3");
+  });
+
+  it("updates the saved default shelf and remembers an explicit Auto choice", async () => {
+    localStorage.setItem("klippee.cad-editor.gridfinity-rebuilt.v1", JSON.stringify({
+      parametersByModel: { "gridfinity-rebuilt-bin": { gridx: 2, gridy: 1, style_tab: "Auto" } },
+    }));
+    const edit = renderWithUi(<ParametricCadEditor kind="gridfinity" />);
+    const labelTab = () => screen.getByRole("combobox", { name: "Label tab", exact: true });
+    expect(labelTab()).toHaveValue("Full");
+    await screen.findByText(/Preview ready · 100 B/);
+    expect(vi.mocked(runScad).mock.calls.at(-1)?.[0].parameters.style_tab).toBe(0);
+
+    await userEvent.selectOptions(labelTab(), "Auto");
+    edit.unmount();
+    renderWithUi(<ParametricCadEditor kind="gridfinity" />);
+    expect(labelTab()).toHaveValue("Auto");
+    await userEvent.click(screen.getByRole("button", { name: "Reset parameters", exact: true }));
+    expect(labelTab()).toHaveValue("Full");
+  });
+
+  it("preserves the Auto shelf on a customized saved bin", () => {
+    localStorage.setItem("klippee.cad-editor.gridfinity-rebuilt.v1", JSON.stringify({
+      modelId: "gridfinity-rebuilt-bin",
+      parameters: { gridx: 4, style_tab: "Auto" },
+    }));
+    renderWithUi(<ParametricCadEditor kind="gridfinity" />);
+    expect(screen.getByRole("textbox", { name: "Width", exact: true })).toHaveValue("4");
+    expect(screen.getByRole("combobox", { name: "Label tab", exact: true })).toHaveValue("Auto");
   });
 
   it("loads Gridfinity components and renders the selected parameters", async () => {

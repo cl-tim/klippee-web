@@ -32,9 +32,25 @@ type StoredEditorState = {
   parametersByModel?: Record<string, ParameterValues>;
 };
 
-function loadStoredState(kind: CadEditorKind): StoredEditorState {
+function loadSavedDrafts(kind: CadEditorKind): Record<string, ParameterValues> {
+  const library = cadEditorLibraries[kind];
   try {
-    return JSON.parse(localStorage.getItem(cadEditorLibraries[kind].storageKey) || "{}") as StoredEditorState;
+    const current = localStorage.getItem(library.storageKey);
+    const migrateGridfinity = current === null && kind === "gridfinity";
+    const value = migrateGridfinity ? localStorage.getItem("klippee.cad-editor.gridfinity-rebuilt.v1") : current;
+    const { modelId, parameters, parametersByModel } = JSON.parse(value ?? "{}") as StoredEditorState;
+    const drafts = { ...(modelId && parameters ? { [modelId]: parameters } : {}), ...parametersByModel };
+    if (migrateGridfinity) {
+      const [bins] = library.models;
+      const saved = drafts[bins.id];
+      const defaults = defaultValuesFor(bins);
+      // The old editor stored Auto even when the user never edited the default bin.
+      if (saved?.style_tab === "Auto" && Object.entries(saved).every(([key, setting]) =>
+        key === "style_tab" || setting === defaults[key])) {
+        drafts[bins.id] = { ...saved, style_tab: defaults.style_tab };
+      }
+    }
+    return drafts;
   } catch {
     return {};
   }
@@ -74,14 +90,11 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
   const library = cadEditorLibraries[kind];
   const isGridfinity = kind === "gridfinity";
   const componentChoices = library.componentChoices ?? library.models;
-  const initialState = useMemo(() => loadStoredState(kind), [kind]);
   const initialModel = componentChoices[0];
   const [labelledBins, setLabelledBins] = useState(false);
   const [modelId, setModelId] = useState(initialModel.id);
   const [parametersByModel, setParametersByModel] = useState<Record<string, ParameterValues>>(() => {
-    const { modelId: savedId, parameters: savedParameters, parametersByModel: savedDrafts } = initialState;
-    const legacyDraft = savedId && savedParameters ? { [savedId]: savedParameters } : {};
-    const drafts = { ...legacyDraft, ...savedDrafts };
+    const drafts = loadSavedDrafts(kind);
     return {
       ...drafts,
       [initialModel.id]: { ...defaultValuesFor(initialModel), ...drafts[initialModel.id], ...initialModel.fixedValues },

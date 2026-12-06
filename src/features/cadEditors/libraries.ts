@@ -115,9 +115,8 @@ const text = (
   type: "text",
 });
 
-// The Gridfinity Rebuilt sources are bundled unmodified, so their enumerated
-// Customizer values stay integers. Klippee shows readable labels and maps each
-// one back to its upstream index before rendering.
+// Gridfinity Rebuilt uses integer Customizer values. Klippee maps readable
+// option labels back to their upstream indexes before rendering.
 const GRIDFINITY_HEIGHT_MODES = ["7 mm units", "Internal height (mm)", "External height (mm)"];
 const GRIDFINITY_TAB_STYLES = ["Full", "Auto", "Left", "Centre", "Right", "None"];
 const GRIDFINITY_BIN_HOLES = [
@@ -222,8 +221,8 @@ const gridfinityModels: CadComponentModel[] = [
       ...gridfinityHeightFields(6),
       number("divx", "Columns", "Compartments", 1, 1, 12, 1),
       number("divy", "Rows", "Compartments", 1, 1, 12, 1),
-      select("style_tab", "Label tab", "Compartments", GRIDFINITY_TAB_STYLES[1], GRIDFINITY_TAB_STYLES,
-        "Choose where the label shelf sits, or select None."),
+      select("style_tab", "Label tab", "Compartments", "Full", GRIDFINITY_TAB_STYLES,
+        "Full spans the compartment. Auto places a shorter shelf based on its column."),
       boolean("enable_scoop", "Scooped floor", "Compartments", true, "Adds the internal fillet that helps parts out."),
       boolean("enable_lip", "Stacking lip", "Construction", true),
       number("height_internal", "Internal height override", "Construction", 0, 0, 240, 0.5,
@@ -434,7 +433,7 @@ export const cadEditorLibraries: Record<CadEditorKind, CadEditorLibrary> = {
     id: "gridfinity",
     models: gridfinityModels,
     sourceFiles: gridfinitySourceFiles,
-    storageKey: "klippee.cad-editor.gridfinity-rebuilt.v1",
+    storageKey: "klippee.cad-editor.gridfinity-rebuilt.v2",
     title: tabLabels.Gridfinity,
   },
   opengrid: {

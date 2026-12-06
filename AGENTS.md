@@ -57,14 +57,10 @@ TypeScript 6 / current DOM typings may reject `Uint8Array<ArrayBufferLike>` as a
 
 ## npm Overrides
 
-`package.json` overrides Miniflare's `undici` with `7.30.1` to address the
-current Undici advisories. The Cloudflare Vite plugin still requires a
-Miniflare release that pins `7.29.1`. Remove this override once every resolved
-Miniflare release requires Undici >= 7.30.1. Check `npm ls undici` and
-`npm audit` after each Wrangler or Cloudflare Vite plugin update.
-
-The Sharp and ws overrides are no longer required. Upstream dependencies now
-resolve patched versions without those overrides.
+`package.json` overrides Undici 7.30.2 because Miniflare, Wrangler, and
+`@cloudflare/workers-utils` pin that version. Remove the override once all
+three resolve Undici 7.30.4 or later without it. Check `npm ls undici ws`
+and `npm audit` after each Wrangler or Cloudflare Vite plugin update.
 
 After removing any override: run `npm install`, then `npm audit` and
 `npm run check` must both stay clean before committing the removal.

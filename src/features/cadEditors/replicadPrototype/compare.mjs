@@ -10,7 +10,10 @@ import { unzipSync } from "fflate";
 import { chromium } from "playwright";
 
 const fixture = await readFile(new URL("./fixture.json", import.meta.url), "utf8");
-const output = resolve("output/playwright/gridfinity-replicad");
+const headers = await readFile(new URL("../../../../public/_headers", import.meta.url), "utf8");
+const policy = headers.match(/^ {2}Content-Security-Policy: (.+)$/m)?.[1];
+assert(policy);
+const output = resolve("output/playwright/gridfinity-replicad-csp");
 await mkdir(output, { recursive: true });
 
 async function fetchReference() {
@@ -33,15 +36,19 @@ async function runBrowser() {
     const page = await browser.newPage({ acceptDownloads: true, viewport: { width: 1180, height: 900 } });
     const requests = [];
     const errors = [];
+    const policies = new Map();
     page.on("request", (request) => requests.push(new URL(request.url()).pathname));
+    page.on("response", (response) => {
+      policies.set(new URL(response.url()).pathname, response.headers()["content-security-policy"]);
+    });
     page.on("pageerror", (error) => errors.push(error.message));
     await page.route("**/api/**", (route) => route.abort());
     await page.goto("http://127.0.0.1:4173/");
-    assert(!requests.some((path) => path.endsWith(".wasm")), "WASM loaded before preview");
+    assert(!requests.includes("/opencascade-csp.mjs"), "OpenCascade loaded before preview");
     const status = page.getByRole("status");
     const preview = page.getByRole("button", { name: "Generate 3D preview" });
     await preview.click();
-    await status.filter({ hasText: /^(?!Generating preview…$).+/ }).waitFor({ timeout: 90_000 });
+    await status.filter({ hasText: /^(?!Generating preview…$).+/ }).waitFor({ timeout: 360_000 });
     const cold = await status.textContent();
     assert.match(cold, /^Preview ready in \d+ ms/);
     await page.getByRole("img", { name: "3D model preview" }).waitFor();
@@ -57,7 +64,12 @@ async function runBrowser() {
     await page.getByText(/^Inlay ZIP downloaded in \d+ ms/).waitFor();
     const warm = await status.textContent();
     assert.match(warm, /^Inlay ZIP downloaded in \d+ ms/);
-    assert(requests.some((url) => url.endsWith(".wasm")), "No browser WASM request");
+    const worker = requests.find((url) => /^\/assets\/tray\.worker-/.test(url));
+    assert(worker, "No CAD worker request");
+    for (const path of ["/", worker, "/opencascade-csp.mjs"]) {
+      assert.equal(policies.get(path), policy, `Unexpected Content Security Policy on ${path}`);
+    }
+    assert(!requests.some((url) => url.endsWith(".wasm")), "Browser requested a native WASM binary");
     assert(!requests.some((url) => url.startsWith("/api/")), "Browser requested the CAD service");
     assert.deepEqual(errors, []);
     return { zip: await readFile(path), cold, warm };
@@ -115,6 +127,7 @@ function inspect(zip) {
 const browser = await runBrowser();
 const reference = await fetchReference();
 const report = {
+  contentSecurityPolicy: policy,
   reference: { renderMs: reference.renderMs, totalMs: reference.totalMs, ...inspect(reference.zip) },
   browser: { preview: browser.cold, export: browser.warm, ...inspect(browser.zip) },
 };

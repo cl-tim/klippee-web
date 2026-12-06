@@ -1,5 +1,3 @@
-import initOpenCascade from "replicad-opencascadejs";
-import wasmUrl from "replicad-opencascadejs/wasm?url";
 import { setOC } from "replicad";
 import { zipSync } from "fflate";
 import { buildFixture } from "./tray";
@@ -9,13 +7,15 @@ type Mode = "preview" | "inlay";
 let model: ReturnType<typeof buildFixture> | undefined;
 let bodyStl: Promise<ArrayBuffer> | undefined;
 const stlOptions = { binary: true, tolerance: 0.01, angularTolerance: 0.2 };
+const loader = "/opencascade-csp.mjs";
 
 self.addEventListener("message", async (event: MessageEvent<Mode>) => {
   try {
     const started = performance.now();
     model ??= (async () => {
-      const oc = await initOpenCascade({ locateFile: () => wasmUrl });
-      setOC(oc);
+      const { default: initOpenCascade } = await import(/* @vite-ignore */ loader) as
+        typeof import("replicad-opencascadejs");
+      setOC(await initOpenCascade());
       return buildFixture();
     })();
     const { bin, labels } = await model;

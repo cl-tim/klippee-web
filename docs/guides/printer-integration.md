@@ -62,6 +62,9 @@ printer, run `hlab klippee install-moonraker` to activate the agent. Existing
 Python installations can use the same command after installing hlab. The
 legacy endpoint remains available to existing installations during rollout.
 
+For stock QIDI Plus4 firmware maintenance, see the
+[HLAB firmware fixes and rollback guide](https://cl-tim.github.io/hlab/reference/stock-fixes/).
+
 ## Applying Configuration
 
 `hlab klippee apply` downloads and renders the current target for the bound printer.

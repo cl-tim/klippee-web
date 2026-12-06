@@ -271,8 +271,8 @@ assert(
   "Focused CAD editors need distinct component, preview, and parameter panels",
 );
 assert(
-  parametricCadEditor.includes('render("preview")')
-    && parametricCadEditor.includes('render("export")')
+  parametricCadEditor.includes("useCadPreview(")
+    && parametricCadEditor.includes('mode: "export"')
     && parametricCadEditor.includes("runScad"),
   "Focused CAD editors must preview and export in the browser worker",
 );
@@ -302,7 +302,7 @@ assert(logDiagnosticsView.includes("downloadKlippyHtmlReport"), "Log Diagnostics
 assert(openScadView.includes('className="openscad-workspace"'), "OpenSCAD workspace surface is missing");
 assert(openScadView.includes("parseOpenScadParameters"), "OpenSCAD Customizer parameter parsing is not wired in");
 assert(cadParameterControl.includes("parameter.description"), "OpenSCAD parameter descriptions are not rendered");
-assert(openScadView.includes('render("preview")') && openScadView.includes('render("export")'), "OpenSCAD preview and export flows must stay separate");
+assert(openScadView.includes("useCadPreview(") && openScadView.includes('controller.signal, "export"'), "OpenSCAD must preview automatically and export separately");
 assert(!openScadView.includes('"Fine"'), "OpenSCAD Studio should not expose selectable render quality");
 assert(openScadView.includes("runScad"), "CAD rendering must use the browser worker");
 assert(

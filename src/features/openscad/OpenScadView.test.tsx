@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountStorageProvider } from "../../app/contexts/AccountStorageContext";
-import { runPythonCad } from "../cad/browserCad";
+import { runPythonCad, runScad } from "../cad/browserCad";
 import { OpenScadView } from "./OpenScadView";
 import { renderWithUi } from "../../test/uiTestUtils";
 
@@ -25,6 +25,7 @@ describe("OpenSCAD workspace panels", () => {
   beforeEach(() => {
     localStorage.clear();
     vi.unstubAllGlobals();
+    vi.mocked(runScad).mockReset().mockResolvedValue({ buffer: new ArrayBuffer(100), duration: 42 });
   });
 
   it("starts with equal thirds and exposes keyboard-resizable dividers", async () => {
@@ -145,7 +146,6 @@ describe("OpenSCAD workspace panels", () => {
     expect(await screen.findByRole("combobox", { name: "Entry file" })).toHaveValue("sample.build123d.py");
     expect(screen.getByText("Source — generated build123d")).toBeVisible();
 
-    fireEvent.click(screen.getByRole("button", { name: "Generate preview" }));
     await waitFor(() => {
       expect(engine).toHaveBeenLastCalledWith(
         expect.objectContaining({ kind: "build123d", mode: "preview", plan: { bodies: [], version: 1 } }),

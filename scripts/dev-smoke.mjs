@@ -6,6 +6,11 @@ import { unzipSync } from "fflate";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 
+function assertBinaryStl(stl) {
+  const triangles = new DataView(stl.buffer, stl.byteOffset, stl.byteLength).getUint32(80, true);
+  assert.ok(triangles > 0 && stl.byteLength === 84 + 50 * triangles, "Expected a nonempty binary STL");
+}
+
 // Exercise the actual Cloudflare/Vite configuration. The general UI smoke
 // runner intentionally omits the Worker and cannot catch its HTML CSP errors.
 let server;
@@ -78,23 +83,34 @@ try {
   assert.ok(hmrConnections > 0, "Vite's hot-reload WebSocket must connect");
   console.log("ok - OpenSCAD source panel mounts without browser startup errors");
 
+  const studioStatus = page.getByRole("status").filter({ hasText: /^Draft preview ready/ });
+  await studioStatus.waitFor({ timeout: 60_000 });
+  const originalStudioSize = (await studioStatus.textContent()).split(" · ")[1];
   await page.getByRole("textbox", { name: /Source/ }).fill('linear_extrude(2) text("Klippee", font="Liberation Sans:style=Bold");');
-  await page.getByRole("button", { name: "Generate preview", exact: true }).click();
-  await page.getByRole("status").filter({ hasText: /^Draft preview ready/ }).waitFor({ timeout: 60_000 });
-  console.log("ok - OpenSCAD renders text in a browser worker under CSP");
+  await studioStatus.waitFor({ timeout: 60_000 });
+  assert.notEqual((await studioStatus.textContent()).split(" · ")[1], originalStudioSize);
+  console.log("ok - OpenSCAD previews automatically and renders text after a source edit under CSP");
+
+  await page.goto(new URL("/opengrid", baseUrl).href, { waitUntil: "commit" });
+  const panelStatus = page.getByRole("status").filter({ hasText: /^Preview ready/ });
+  await panelStatus.waitFor({ timeout: 60_000 });
+  const originalSize = (await panelStatus.textContent()).split(" · ")[1];
+  await page.getByRole("textbox", { name: "Width", exact: true }).fill("3");
+  await panelStatus.waitFor({ timeout: 60_000 });
+  assert.notEqual((await panelStatus.textContent()).split(" · ")[1], originalSize);
+  const panelDownload = page.waitForEvent("download", { timeout: 60_000 });
+  await page.getByRole("button", { name: "Export STL", exact: true }).click();
+  assertBinaryStl(await readFile(await (await panelDownload).path()));
+  console.log("ok - OpenGrid previews automatically, refreshes after edits, and exports STL");
 
   await page.goto(new URL("/gridfinity", baseUrl).href, { waitUntil: "commit" });
   await page.getByRole("button", { name: /Labelled bins & trays/ }).click({ timeout: 60_000 });
-  await page.getByRole("button", { name: "Generate 3D preview", exact: true }).click();
   await page.getByText("3D preview ready", { exact: true }).waitFor({ timeout: 120_000 });
   const download = page.waitForEvent("download", { timeout: 120_000 });
   await page.getByRole("button", { name: "Export with label inlay", exact: true }).click();
   const archive = unzipSync(await readFile(await (await download).path()));
   assert.deepEqual(Object.keys(archive), ["bin.stl", "labels.stl"]);
-  for (const stl of Object.values(archive)) {
-    const triangles = new DataView(stl.buffer, stl.byteOffset, stl.byteLength).getUint32(80, true);
-    assert.ok(triangles > 0 && stl.byteLength === 84 + 50 * triangles, "Expected a nonempty binary STL");
-  }
+  Object.values(archive).forEach(assertBinaryStl);
   assert.deepEqual(errors, [], "CAD preview and export must not emit browser errors");
   console.log("ok - Gridfinity preview and inlay ZIP run in a browser worker under CSP");
 

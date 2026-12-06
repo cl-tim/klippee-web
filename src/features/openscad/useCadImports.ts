@@ -4,7 +4,6 @@ import { runPythonCad } from "../cad/browserCad";
 import type {
   CadEngine,
   OpenScadParameter,
-  OpenScadRenderMode,
   OpenScadSourceFile,
 } from "./types";
 
@@ -32,9 +31,7 @@ type ScadImportResponse = {
 type UseCadImportsOptions = {
   /** Merge imported files into the workspace and make `main` the entry file. */
   applyImportedFiles: (imported: OpenScadSourceFile[], main: OpenScadSourceFile) => void;
-  /** Discard the current preview buffer. */
-  clearPreview: () => void;
-  renderingMode: OpenScadRenderMode | null;
+  exporting: boolean;
   requestControllerRef: { current: AbortController | null };
   setError: (message: string) => void;
   setStatus: (message: string) => void;
@@ -43,12 +40,11 @@ type UseCadImportsOptions = {
 /**
  * File, URL, and CAD-conversion imports for the OpenSCAD workspace. The three
  * import paths share one AbortController (via `requestControllerRef`, also
- * shared with rendering) so starting a new request cancels the previous one.
+ * shared with export) for explicit requests.
  */
 export function useCadImports({
   applyImportedFiles,
-  clearPreview,
-  renderingMode,
+  exporting,
   requestControllerRef,
   setError,
   setStatus,
@@ -77,7 +73,6 @@ export function useCadImports({
       })),
     );
     applyImportedFiles(imported, imported[0]);
-    clearPreview();
     setError("");
     const skippedCount = selectedFiles.length - imported.length;
     setStatus(
@@ -87,12 +82,11 @@ export function useCadImports({
   }
 
   async function importFromUrl() {
-    if (!importUrl.trim() || importingUrl || renderingMode || convertingCad) return;
+    if (!importUrl.trim() || importingUrl || exporting || convertingCad) return;
     requestControllerRef.current?.abort();
     const controller = new AbortController();
     requestControllerRef.current = controller;
     setImportingUrl(true);
-    clearPreview();
     setError("");
     setStatus("Loading OpenSCAD from URL");
     try {
@@ -136,7 +130,7 @@ export function useCadImports({
   }
 
   async function convertCadFile(file?: File) {
-    if (!file || convertingCad || renderingMode) return;
+    if (!file || convertingCad || importingUrl || exporting) return;
     if (!file.size) {
       setError("The selected CAD file is empty.");
       return;
@@ -163,7 +157,6 @@ export function useCadImports({
     const controller = new AbortController();
     requestControllerRef.current = controller;
     setConvertingCad(true);
-    clearPreview();
     setError("");
     setStatus("Converting CAD in browser");
 

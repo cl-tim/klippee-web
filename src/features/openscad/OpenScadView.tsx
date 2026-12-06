@@ -8,7 +8,8 @@ import { formatBytes } from "../../app/format";
 import { ParameterControl } from "../cadEditors/ParameterControl";
 import { useFileDrop } from "../../lib/useFileDrop";
 import { downloadBlob } from "../../rendering";
-import { runPythonCad, runScad, type CadRenderResult } from "../cad/browserCad";
+import { runPythonCad, runScad, type CadRenderResult, type PythonRequest, type ScadInput } from "../cad/browserCad";
+import { useCadPreview } from "../cad/useCadPreview";
 import { createDefaultOpenScadFiles } from "./defaultWorkspace";
 import { defaultOpenScadParameterValues, parseOpenScadParameters } from "./parameterParser";
 import { OpenScadViewer } from "./OpenScadViewer";
@@ -39,6 +40,14 @@ function cadEngineLabel(engine: CadEngine) {
   return "OpenSCAD";
 }
 
+type StudioRenderInput = ScadInput | Omit<Extract<PythonRequest, { kind: "build123d" }>, "mode">;
+
+function renderWorkspace(input: StudioRenderInput, signal: AbortSignal, mode: OpenScadRenderMode = "preview") {
+  return "kind" in input
+    ? runPythonCad<CadRenderResult>({ ...input, mode }, signal)
+    : runScad<CadRenderResult>({ ...input, mode }, signal);
+}
+
 export function OpenScadView() {
   const fieldId = useId();
   const accountStorage = useAccountStorage();
@@ -64,13 +73,10 @@ export function OpenScadView() {
   const [parameterValues, setParameterValues] = useState<Record<string, OpenScadParameterValue>>(
     initialWorkspace.parameterValues,
   );
-  const [buffer, setBuffer] = useState<ArrayBuffer | null>(null);
-  const [renderingMode, setRenderingMode] = useState<OpenScadRenderMode | null>(null);
-  const [status, setStatus] = useState(initialWorkspace.restored ? "Restored browser workspace" : "Ready to generate");
+  const [exporting, setExporting] = useState(false);
+  const [status, setStatus] = useState(initialWorkspace.restored ? "Restored browser workspace" : "");
   const [error, setError] = useState("");
   const [persistenceError, setPersistenceError] = useState("");
-  const [duration, setDuration] = useState<number | null>(null);
-  const [stale, setStale] = useState(false);
   const requestControllerRef = useRef<AbortController | null>(null);
   const {
     beginPanelResize,
@@ -92,7 +98,6 @@ export function OpenScadView() {
     });
     setMainFile(main.name);
     syncValues(main.parameters ?? parseOpenScadParameters(main.source), false);
-    setStale(false);
   }
 
   const {
@@ -110,13 +115,33 @@ export function OpenScadView() {
     showUrlImport,
   } = useCadImports({
     applyImportedFiles,
-    clearPreview: () => setBuffer(null),
-    renderingMode,
+    exporting,
     requestControllerRef,
     setError,
     setStatus,
   });
   const { isDragActive, dropProps } = useFileDrop((droppedFiles) => void importFiles(droppedFiles));
+  const request = useMemo<StudioRenderInput | null>(() => {
+    if (currentEngine === "openscad") {
+      if (!currentFile?.source.trim()) return null;
+      return {
+        files: files.filter((file) => (file.engine ?? "openscad") === "openscad")
+          .map(({ name, source }) => ({ name, source })),
+        mainFile,
+        parameters: parameterValues,
+      };
+    }
+    return currentFile?.plan ? { kind: "build123d", plan: currentFile.plan, parameters: parameterValues } : null;
+  }, [currentEngine, currentFile, files, mainFile, parameterValues]);
+  const preview = useCadPreview(convertingCad || importingUrl ? null : request, renderWorkspace, mainFile);
+  const buffer = request ? preview.result?.buffer ?? null : null;
+  const duration = preview.result?.duration;
+  const operationPending = exporting || convertingCad || importingUrl;
+  const previewStatus = operationPending || error || status === "Normal STL exported" || (preview.pending && status)
+    ? status
+    : preview.pending ? "Generating preview in browser"
+      : preview.error ? "Preview failed"
+        : buffer && request ? `Draft preview ready · ${formatBytes(buffer.byteLength)}${duration ? ` · ${(duration / 1000).toFixed(1)}s` : ""}` : status;
 
   useEffect(() => () => requestControllerRef.current?.abort(), []);
   useEffect(() => {
@@ -154,7 +179,6 @@ export function OpenScadView() {
     if (!next) return;
     setMainFile(name);
     syncValues(next.parameters ?? parseOpenScadParameters(next.source), false);
-    setBuffer(null);
     setError("");
     setStatus("Entry file changed");
   }
@@ -162,7 +186,8 @@ export function OpenScadView() {
   function changeSource(source: string) {
     setFiles((current) => current.map((file) => (file.name === mainFile ? { ...file, source } : file)));
     syncValues(parseOpenScadParameters(source));
-    setStale(Boolean(buffer));
+    setError("");
+    setStatus("");
   }
 
   function removeFile(name: string) {
@@ -173,70 +198,46 @@ export function OpenScadView() {
       setMainFile(nextFiles[0].name);
       syncValues(nextFiles[0].parameters ?? parseOpenScadParameters(nextFiles[0].source), false);
     }
-    setBuffer(null);
+    setError("");
+    setStatus("");
   }
 
-  function render(mode: OpenScadRenderMode) {
-    if (renderingMode || convertingCad || !currentFile) return;
-    requestControllerRef.current?.abort();
+  async function exportStl() {
+    if (operationPending || !request || requestControllerRef.current) return;
     const controller = new AbortController();
     requestControllerRef.current = controller;
-    setRenderingMode(mode);
+    setExporting(true);
     setError("");
-    setStatus(mode === "preview" ? "Generating preview in browser" : "Exporting STL in browser");
+    setStatus("Exporting STL in browser");
 
-    void (async () => {
-      try {
-        let result: CadRenderResult;
-        if (currentEngine === "openscad") {
-          result = await runScad<CadRenderResult>({
-            files: files
-              .filter((file) => (file.engine ?? "openscad") === "openscad")
-              .map(({ name, source }) => ({ name, source })),
-            mainFile,
-            parameters: parameterValues,
-            mode,
-          }, controller.signal);
-        } else {
-          if (!currentFile.plan) throw new Error(`This ${cadEngineLabel(currentEngine)} file has no reconstruction plan.`);
-          result = await runPythonCad<CadRenderResult>({
-            kind: "build123d", plan: currentFile.plan, parameters: parameterValues, mode,
-          }, controller.signal);
-        }
-        const { buffer: nextBuffer, duration: nextDuration } = result;
-        if (nextBuffer.byteLength < 84) throw new Error("The CAD engine returned an empty STL.");
-        if (mode === "preview") {
-          setBuffer(nextBuffer);
-          setDuration(nextDuration);
-          setStatus("Draft preview ready");
-          setStale(false);
-        } else {
-          downloadBlob(new Blob([nextBuffer], { type: "model/stl" }), `${mainFile.replace(/\.(?:scad|py)$/i, "")}.stl`);
-          setStatus("Normal STL exported");
-        }
-      } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError") return;
-        setError(error instanceof Error ? error.message : "The CAD engine could not render this model.");
-        setStatus("Render failed");
-      } finally {
-        setRenderingMode(null);
-        if (requestControllerRef.current === controller) requestControllerRef.current = null;
+    try {
+      const { buffer: stl } = await renderWorkspace(request, controller.signal, "export");
+      if (controller.signal.aborted) return;
+      if (stl.byteLength <= 84) throw new Error("The CAD engine returned an empty STL.");
+      downloadBlob(new Blob([stl], { type: "model/stl" }), `${mainFile.replace(/\.(?:scad|py)$/i, "")}.stl`);
+      setStatus("Normal STL exported");
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      setError(error instanceof Error ? error.message : "Could not export the STL.");
+      setStatus("Export failed");
+    } finally {
+      if (requestControllerRef.current === controller) {
+        requestControllerRef.current = null;
+        setExporting(false);
       }
-    })();
+    }
   }
 
   function reset() {
     requestControllerRef.current?.abort();
     requestControllerRef.current = null;
+    setExporting(false);
     resetImportState();
     const resetFiles = createDefaultOpenScadFiles();
     setFiles(resetFiles);
     setMainFile(resetFiles[0].name);
     setParameterValues(defaultOpenScadParameterValues(parseOpenScadParameters(resetFiles[0].source)));
-    setBuffer(null);
     setError("");
-    setDuration(null);
-    setStale(false);
     setStatus("Scratch file restored");
   }
 
@@ -272,7 +273,7 @@ export function OpenScadView() {
               aria-expanded={showUrlImport}
               aria-label="Load OpenSCAD from URL"
               className="icon-button"
-              disabled={importingUrl || convertingCad || Boolean(renderingMode)}
+              disabled={importingUrl || convertingCad || exporting}
               onClick={() => setShowUrlImport((current) => !current)}
               title="Load SCAD from URL"
               type="button"
@@ -288,7 +289,7 @@ export function OpenScadView() {
               <input
                 accept=".step,.stp,.iges,.igs,.brep"
                 aria-label={`Reverse-engineer STEP, IGES, or BREP as ${cadEngineLabel(conversionTarget)}`}
-                disabled={convertingCad || Boolean(renderingMode)}
+                disabled={convertingCad || exporting}
                 onChange={(event) => {
                   const input = event.currentTarget;
                   void convertCadFile(input.files?.[0]).finally(() => {
@@ -347,7 +348,7 @@ export function OpenScadView() {
             { label: "OpenSCAD", value: "openscad" },
             { label: "build123d", value: "build123d" },
           ]}
-          disabled={convertingCad || Boolean(renderingMode)}
+          disabled={convertingCad || exporting}
           onChange={(event) => {
             const value = event.currentTarget.value;
             if (value === "openscad" || value === "build123d") setConversionTarget(value);
@@ -402,28 +403,27 @@ export function OpenScadView() {
         </header>
         <div className="openscad-viewer-stage">
           <OpenScadViewer buffer={buffer} />
-          {!buffer && !renderingMode && !convertingCad ? (
+          {!buffer && !preview.pending && !operationPending && !preview.error ? (
             <div className="openscad-viewer-empty">
               <Box size={38} />
               <Text fw={600}>No preview yet</Text>
-              <Text c="dimmed" size="sm">Adjust the source or parameters, then generate a preview below.</Text>
+              <Text c="dimmed" size="sm">Add OpenSCAD source to generate a preview.</Text>
             </div>
           ) : null}
-          {renderingMode || convertingCad ? (
+          {operationPending || (preview.pending && !buffer) ? (
             <div className="openscad-render-state">
               <Gauge size={32} />
-              <Text fw={600} role="status">{status}</Text>
+              <Text fw={600}>{operationPending ? status : "Generating preview"}</Text>
             </div>
           ) : null}
-          {buffer && stale ? <Badge className="openscad-mesh-badge is-stale">Parameters changed — refresh preview</Badge> : null}
+          {buffer && preview.pending ? <Badge className="openscad-mesh-badge is-stale">Updating preview</Badge> : null}
         </div>
-        {error ? <pre className="openscad-error">{error}</pre> : null}
+        {error || preview.error ? <pre className="openscad-error" role="alert">{error || preview.error}</pre> : null}
         <footer className="openscad-actionbar">
-          <Text c="dimmed" size="sm" mih="2lh" lineClamp={2} title={status} role={renderingMode || convertingCad ? undefined : "status"}>{!renderingMode && !convertingCad && (stale ? "Showing previous preview" : status === "Draft preview ready" && buffer
-            ? `Draft preview ready · ${formatBytes(buffer.byteLength)}${duration ? ` · ${(duration / 1000).toFixed(1)}s` : ""}` : status)}</Text>
+          <Text c="dimmed" size="sm" mih="2lh" lineClamp={2} title={previewStatus} role="status">{previewStatus}</Text>
           <Group className="cad-preview-actions" gap="xs" wrap="wrap">
-            <Button className="inline-action" disabled={Boolean(renderingMode) || convertingCad} onClick={() => render("export")} type="button" variant="default"><Download aria-hidden="true" size={16} />Export STL</Button>
-            <Button aria-label={buffer ? "Refresh preview" : "Generate preview"} className="primary-action" disabled={Boolean(renderingMode) || convertingCad} onClick={() => render("preview")} type="button"><Gauge aria-hidden="true" size={17} />{buffer ? "Refresh" : "Preview"}</Button>
+            {preview.error && <Button onClick={preview.retry} type="button" variant="default">Retry preview</Button>}
+            <Button className="primary-action" disabled={operationPending || !request} onClick={() => void exportStl()} type="button" variant="default"><Download aria-hidden="true" size={16} />Export STL</Button>
             <MoreActions label="More CAD actions">
               <Menu.Item leftSection={<Download size={16} />} onClick={downloadSource}>Download {currentEngine === "openscad" ? "SCAD" : "Python"}</Menu.Item>
               <Menu.Item color="var(--destructive)" disabled={files.length === 1} leftSection={<Trash2 size={16} />} onClick={() => removeFile(mainFile)}>Remove entry file</Menu.Item>
@@ -465,7 +465,8 @@ export function OpenScadView() {
                           key={parameter.key}
                           onChange={(value) => {
                             setParameterValues((current) => ({ ...current, [parameter.key]: value }));
-                            setStale(Boolean(buffer));
+                            setStatus("");
+                            setError("");
                           }}
                           parameter={parameter}
                           value={parameterValues[parameter.key] ?? parameter.defaultValue}

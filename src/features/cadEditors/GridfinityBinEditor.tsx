@@ -1,8 +1,9 @@
 import { Alert, Button, Group, NativeSelect, NumberInput, SegmentedControl, SimpleGrid, Stack, Text, TextInput, Title } from "@mantine/core";
 import { Box, Download, Plus } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { downloadBlob } from "../../rendering";
-import { runPythonCad, type CadRenderResult } from "../cad/browserCad";
+import { runPythonCad, type CadRenderResult, type PythonRequest } from "../cad/browserCad";
+import { useCadPreview } from "../cad/useCadPreview";
 import { OpenScadViewer } from "../openscad/OpenScadViewer";
 import {
   gridfinityLayout, maxGridfinityCompartments, newCompartment, newGridfinityDesign, newRow,
@@ -12,7 +13,7 @@ import { gridfinityPresetOptions, newDesignFromPreset } from "./gridfinityPreset
 
 const storageKey = "klippee.gridfinity-labelled-bins.v1";
 type Layout = ReturnType<typeof gridfinityLayout>;
-type RenderMode = "preview" | "stl" | "inlay";
+type ExportMode = "stl" | "inlay";
 type DesignList = { designs: GridfinityDesign[]; selected: string };
 
 function loadDesigns(): DesignList {
@@ -162,49 +163,45 @@ function BinDesignEditor({
   onAddPreset: (value: string) => void;
   onRemove: () => void;
 }) {
-  const [view, setView] = useState("plan");
-  const [preview, setPreview] = useState<{ buffer: ArrayBuffer; payload: string } | null>(null);
-  const [mode, setMode] = useState<RenderMode | null>(null);
+  const [view, setView] = useState("model");
+  const [exporting, setExporting] = useState(false);
   const [status, setStatus] = useState("");
   const [renderError, setRenderError] = useState("");
   const activeRequest = useRef<AbortController | null>(null);
   useEffect(() => () => activeRequest.current?.abort(), []);
 
-  let layout: Layout | undefined;
-  let dimensionError = "";
-  try {
-    layout = gridfinityLayout(design);
-  } catch (error) {
-    dimensionError = error instanceof Error ? error.message : "Check the bin dimensions.";
-  }
+  const { x, y, z, rows, geometry } = design;
+  const { layout, dimensionError } = useMemo(() => {
+    try {
+      return { layout: gridfinityLayout({ x, y, z, rows, geometry }), dimensionError: "" };
+    } catch (error) {
+      return { layout: undefined, dimensionError: error instanceof Error ? error.message : "Check the bin dimensions." };
+    }
+  }, [x, y, z, rows, geometry]);
   const compartmentCount = design.rows.reduce((total, row) => total + row.compartments.length, 0);
-  const payload = layout ? JSON.stringify(layout.payload) : null;
   const hasLabels = design.rows.some((row) => row.compartments.some((cell) => cell.label.trim()));
-  const stale = preview && preview.payload !== payload;
+  const request = useMemo<PythonRequest | null>(() => layout ? {
+    kind: "gridfinity", design: layout.payload, mode: "preview",
+  } : null, [layout]);
+  const preview = useCadPreview(request, runPythonCad<CadRenderResult>, design.id);
 
-  async function render(nextMode: RenderMode) {
-    if (!layout || !payload || activeRequest.current) return;
+  async function exportBin(nextMode: ExportMode) {
+    if (!layout || activeRequest.current) return;
     const controller = new AbortController();
     activeRequest.current = controller;
-    setMode(nextMode);
+    setExporting(true);
     setRenderError("");
-    setStatus(nextMode === "preview" ? "Generating 3D preview…" : "Preparing download…");
-    if (nextMode === "preview") setView("model");
+    setStatus("Preparing download…");
     try {
       const { buffer } = await runPythonCad<CadRenderResult>({
         kind: "gridfinity", design: layout.payload, mode: nextMode,
       }, controller.signal);
       if (controller.signal.aborted) return;
       if (buffer.byteLength <= 84) throw new Error("The browser CAD engine returned an empty model.");
-      if (nextMode === "preview") {
-        setPreview({ buffer, payload });
-        setStatus("3D preview ready");
-      } else {
-        const name = design.name.trim().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "gridfinity-bin";
-        const archive = nextMode === "inlay";
-        downloadBlob(new Blob([buffer], { type: archive ? "application/zip" : "model/stl" }), `${name}.${archive ? "zip" : "stl"}`);
-        setStatus(archive ? "STL and label inlay downloaded" : "STL downloaded");
-      }
+      const name = design.name.trim().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "gridfinity-bin";
+      const archive = nextMode === "inlay";
+      downloadBlob(new Blob([buffer], { type: archive ? "application/zip" : "model/stl" }), `${name}.${archive ? "zip" : "stl"}`);
+      setStatus(archive ? "STL and label inlay downloaded" : "STL downloaded");
     } catch (error) {
       if (controller.signal.aborted) return;
       setRenderError(error instanceof Error ? error.message : "The browser could not generate this bin.");
@@ -212,7 +209,7 @@ function BinDesignEditor({
     } finally {
       if (!controller.signal.aborted) {
         activeRequest.current = null;
-        setMode(null);
+        setExporting(false);
       }
     }
   }
@@ -234,22 +231,20 @@ function BinDesignEditor({
         </header>
         <div className="openscad-viewer-stage cad-preview-stage gridfinity-preview-stage">
           {view === "plan" && layout && <TrayPlan layout={layout} />}
-          {view === "model" && <OpenScadViewer buffer={preview?.buffer ?? null} label="Gridfinity STL preview" />}
-          {view === "model" && !preview && !mode && (
-            <div className="openscad-viewer-empty"><Box aria-hidden="true" size={34} /><Text>Generate a 3D preview to inspect the bin.</Text></div>
+          {view === "model" && <OpenScadViewer buffer={preview.result?.buffer ?? null} label="Gridfinity STL preview" />}
+          {view === "model" && preview.pending && !preview.result && (
+            <div className="openscad-viewer-empty"><Box aria-hidden="true" size={34} /><Text>Generating 3D preview…</Text></div>
           )}
         </div>
-        {(dimensionError || renderError) && <Alert color="red" role="alert">{dimensionError || renderError}</Alert>}
+        {(dimensionError || preview.error || renderError) && <Alert color="red" role="alert">{dimensionError || preview.error || renderError}</Alert>}
         <footer className="openscad-actionbar gridfinity-actionbar">
-          <Text c="dimmed" role="status" size="sm">{mode ? status : stale ? "Design changed. Refresh the 3D preview." : status}</Text>
+          <Text c="dimmed" role="status" size="sm">{exporting ? status : preview.pending ? "Updating 3D preview…" : status || (preview.result && !preview.error && !dimensionError ? "3D preview ready" : "")}</Text>
           <Group gap="xs" wrap="wrap">
-            <Button disabled={!!mode || !payload} onClick={() => void render("preview")} variant="default">
-              {preview ? "Refresh 3D preview" : "Generate 3D preview"}
-            </Button>
-            <Button disabled={!!mode || !payload} leftSection={<Download size={16} />} onClick={() => void render("stl")}>
+            {preview.error && <Button onClick={preview.retry} variant="default">Retry preview</Button>}
+            <Button disabled={exporting || !layout} leftSection={<Download size={16} />} onClick={() => void exportBin("stl")}>
               Export STL
             </Button>
-            <Button disabled={!!mode || !payload || !hasLabels} onClick={() => void render("inlay")} variant="light">
+            <Button disabled={exporting || !layout || !hasLabels} onClick={() => void exportBin("inlay")} variant="light">
               Export with label inlay
             </Button>
           </Group>

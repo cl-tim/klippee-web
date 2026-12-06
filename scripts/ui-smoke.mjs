@@ -494,7 +494,6 @@ async function captureAnonymous(page, state) {
   if (state.viewport === "desktop") {
     await runStep(state, "gridfinity-rendered-model", async () => {
       await clickTab(page, "Gridfinity Editor");
-      await page.getByRole("button", { name: "Generate preview", exact: true }).click();
       await page.getByRole("status").filter({ hasText: /^Preview ready/ }).waitFor({ state: "visible", timeout: 60_000 });
       await page.waitForTimeout(1_200);
       await snapshot(page, state, "gridfinity-rendered-model");
@@ -698,7 +697,6 @@ async function captureKeyboardPreview(page, state) {
   await runStep(state, "keyboard-3d-preview", async () => {
     await page.goto(new URL("/openscad-studio", report.baseUrl).href);
     await settle(page, ".openscad-workspace");
-    await page.getByRole("button", { name: "Generate preview", exact: true }).click();
     await page.getByRole("status").filter({ hasText: /^Draft preview ready/ }).waitFor();
     const canvas = page.getByRole("img", { name: "3D model preview", exact: true });
     await tabTo(page, canvas);
@@ -769,7 +767,7 @@ async function captureToolRoutes(page, state) {
       if (name === "public-filament-preset") await page.getByRole("heading", { name: "Smoke filament preset", exact: true }).waitFor();
       await snapshot(page, state, name);
       if (name === "openscad-studio") {
-        if (await page.getByRole("button", { name: "Generate preview", exact: true }).count() !== 1) throw new Error("CAD should have one preview action");
+        await page.getByRole("status").filter({ hasText: /^Draft preview ready/ }).waitFor({ timeout: 60_000 });
         await snapshot(page, state, "cad-primary-actions", ".openscad-actionbar");
         await checkActionMenu(page, state, "More CAD actions", ["Download SCAD", "Reset workspace"], "cad-secondary-actions");
         await checkFieldHelp(page, state, "Source — paste or edit SCAD", "openscad-source-help");

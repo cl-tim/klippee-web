@@ -2,7 +2,6 @@ import {
   Box,
   Check,
   Download,
-  Gauge,
   RotateCcw,
   Search,
 } from "lucide-react";
@@ -10,7 +9,8 @@ import { Accordion, Badge, Button, Group, Stack, Text, TextInput, Title, Unstyle
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { formatBytes } from "../../app/format";
 import { downloadBlob } from "../../rendering";
-import { runScad, type CadRenderResult } from "../cad/browserCad";
+import { runScad, type CadRenderResult, type ScadRequest } from "../cad/browserCad";
+import { useCadPreview } from "../cad/useCadPreview";
 import { OpenScadViewer } from "../openscad/OpenScadViewer";
 import {
   cadEditorLibraries,
@@ -50,14 +50,27 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
     ...initialModel.fixedValues,
   }));
   const [filter, setFilter] = useState("");
-  const [buffer, setBuffer] = useState<ArrayBuffer | null>(null);
-  const [duration, setDuration] = useState<number | null>(null);
-  const [renderingMode, setRenderingMode] = useState<"preview" | "export" | null>(null);
-  const [status, setStatus] = useState("Choose a component and adjust its dimensions");
-  const [error, setError] = useState("");
-  const [stale, setStale] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportStatus, setExportStatus] = useState("");
+  const [exportError, setExportError] = useState("");
   const requestControllerRef = useRef<AbortController | null>(null);
   const model = library.models.find((candidate) => candidate.id === modelId) ?? library.models[0];
+
+  const request = useMemo<ScadRequest>(() => ({
+    files: model.requiredFiles
+      ? library.sourceFiles.filter(({ name }) => model.requiredFiles?.includes(name))
+      : library.sourceFiles,
+    mainFile: model.file,
+    parameters: renderParametersFor(model, parameters),
+    mode: "preview",
+  }), [library.sourceFiles, model, parameters]);
+  const preview = useCadPreview(labelledBins ? null : request, runScad<CadRenderResult>, model.id);
+  const buffer = preview.result?.buffer ?? null;
+  const duration = preview.result?.duration;
+  const status = exporting ? "Preparing printable STL"
+    : exportStatus || (preview.pending ? "Generating preview"
+      : preview.error ? "Preview failed"
+        : buffer ? `Preview ready · ${formatBytes(buffer.byteLength)}${duration ? ` · ${(duration / 1000).toFixed(1)}s` : ""}` : "");
 
   useEffect(() => () => requestControllerRef.current?.abort(), []);
 
@@ -101,71 +114,46 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
     setLabelledBins(false);
     setModelId(nextModel.id);
     setParameters(defaultValuesFor(nextModel));
-    setBuffer(null);
-    setDuration(null);
-    setError("");
-    setStale(false);
-    setStatus(`${nextModel.name} ready to configure`);
+    setExportStatus("");
+    setExportError("");
   }
 
   function changeParameter(key: string, value: ParameterValue) {
-    setParameters((current) => ({ ...current, [key]: value }));
-    if (buffer) setStale(true);
+    setParameters((current) => current[key] === value ? current : { ...current, [key]: value });
+    setExportStatus("");
+    setExportError("");
   }
 
   function reset() {
     requestControllerRef.current?.abort();
     setParameters(defaultValuesFor(model));
-    setBuffer(null);
-    setDuration(null);
-    setError("");
-    setStale(false);
-    setStatus("Parameters reset");
+    setExportError("");
+    setExportStatus("");
   }
 
-  function downloadBuffer(nextBuffer: ArrayBuffer) {
-    downloadBlob(new Blob([nextBuffer], { type: "model/stl" }), `${model.id}.stl`);
-  }
-
-  function render(mode: "preview" | "export") {
-    if (renderingMode) return;
-    requestControllerRef.current?.abort();
+  async function exportStl() {
+    if (requestControllerRef.current) return;
     const controller = new AbortController();
     requestControllerRef.current = controller;
-    setRenderingMode(mode);
-    setError("");
-    setStatus(mode === "preview" ? "Generating preview" : "Preparing printable STL");
-
-    void (async () => {
-      try {
-        const requiredFiles = model.requiredFiles
-          ? library.sourceFiles.filter((file) => model.requiredFiles?.includes(file.name))
-          : library.sourceFiles;
-        const { buffer: nextBuffer, duration: nextDuration } = await runScad<CadRenderResult>({
-          files: requiredFiles,
-          mainFile: model.file,
-          parameters: renderParametersFor(model, parameters),
-          mode,
-        }, controller.signal);
-        if (nextBuffer.byteLength < 84) throw new Error("The CAD engine returned an empty STL.");
-        if (mode === "preview") {
-          setBuffer(nextBuffer);
-          setDuration(nextDuration);
-          setStale(false);
-          setStatus("Preview ready");
-        } else {
-          downloadBuffer(nextBuffer);
-          setStatus("STL exported");
-        }
-      } catch (renderError) {
-        if (renderError instanceof DOMException && renderError.name === "AbortError") return;
-        setError(renderError instanceof Error ? renderError.message : "The CAD engine could not render this component.");
-        setStatus("Render failed");
-      } finally {
-        setRenderingMode(null);
-        if (requestControllerRef.current === controller) requestControllerRef.current = null;
+    setExporting(true);
+    setExportStatus("");
+    setExportError("");
+    try {
+      const { buffer: stl } = await runScad<CadRenderResult>({ ...request, mode: "export" }, controller.signal);
+      if (controller.signal.aborted) return;
+      if (stl.byteLength <= 84) throw new Error("The CAD engine returned an empty STL.");
+      downloadBlob(new Blob([stl], { type: "model/stl" }), `${model.id}.stl`);
+      setExportStatus("STL exported");
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setExportError(error instanceof Error ? error.message : "Could not export the STL.");
       }
-    })();
+    } finally {
+      if (requestControllerRef.current === controller) {
+        requestControllerRef.current = null;
+        setExporting(false);
+      }
+    }
   }
 
   const showLabelledBins = kind === "gridfinity"
@@ -253,44 +241,17 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
         </header>
         <div className="openscad-viewer-stage cad-preview-stage">
           <OpenScadViewer buffer={buffer} />
-          {!buffer && !renderingMode ? (
-            <div className="openscad-viewer-empty">
-              <Box size={34} />
-              <Text fw={600}>No preview yet</Text>
-              <Text c="dimmed" size="sm">Adjust the parameters, then generate a preview below.</Text>
-            </div>
+          {preview.pending && !buffer ? (
+            <div className="openscad-render-state"><Box size={30} /><Text fw={600}>Generating preview</Text></div>
           ) : null}
-          {renderingMode ? (
-            <div className="openscad-render-state">
-              <Box size={30} />
-              <Text fw={600} role="status">{status}</Text>
-              <Text c="dimmed" size="sm">OpenSCAD is compiling {model.shortName.toLowerCase()} geometry.</Text>
-            </div>
-          ) : null}
-          {buffer && stale ? <Badge className="openscad-mesh-badge is-stale">Parameters changed · refresh preview</Badge> : null}
+          {buffer && preview.pending ? <Badge className="openscad-mesh-badge is-stale">Updating preview</Badge> : null}
         </div>
-        {error ? <pre className="openscad-error">{error}</pre> : null}
+        {preview.error || exportError ? <pre className="openscad-error" role="alert">{preview.error || exportError}</pre> : null}
         <footer className="openscad-actionbar">
-          <Text c="dimmed" size="sm" mih="2lh" lineClamp={2} title={status} role={renderingMode ? undefined : "status"}>{!renderingMode && (stale ? "Showing previous preview" : status === "Preview ready" && buffer
-            ? `Preview ready · ${formatBytes(buffer.byteLength)}${duration ? ` · ${(duration / 1000).toFixed(1)}s` : ""}` : status)}</Text>
+          <Text c="dimmed" size="sm" mih="2lh" lineClamp={2} role="status">{status}</Text>
           <Group className="cad-preview-actions" gap="xs" wrap="wrap">
-            <Button
-              aria-label={buffer ? "Refresh preview" : "Generate preview"}
-              className="inline-action"
-              disabled={Boolean(renderingMode)}
-              onClick={() => render("preview")}
-              type="button"
-              variant="default"
-            >
-              <Gauge aria-hidden="true" size={16} />{buffer ? "Refresh" : "Preview"}
-            </Button>
-            <Button
-              className="primary-action"
-              disabled={Boolean(renderingMode)}
-              onClick={() => render("export")}
-              type="button"
-              variant="filled"
-            >
+            {preview.error && <Button onClick={preview.retry} type="button" variant="default">Retry preview</Button>}
+            <Button className="primary-action" disabled={exporting} onClick={() => void exportStl()} type="button" variant="filled">
               <Download aria-hidden="true" size={17} />Export STL
             </Button>
           </Group>

@@ -19,7 +19,7 @@ options.
    Editor** from the primary navigation.
 2. Choose the component type in the left panel.
 3. Adjust its dimensions and fit controls in the right panel.
-4. Generate and inspect the interactive preview.
+4. Inspect the interactive preview. It generates automatically and updates after you edit the parameters.
 5. Export the STL. Klippee generates the export locally and downloads it.
 
 CAD generation runs in browser workers. The first operation loads the engine

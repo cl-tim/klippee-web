@@ -1,7 +1,7 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { runPythonCad, runScad } from "../cad/browserCad";
+import { runPythonCad, runScad, type CadRenderResult } from "../cad/browserCad";
 import { ParametricCadEditor } from "./ParametricCadEditor";
 import { renderWithUi } from "../../test/uiTestUtils";
 
@@ -34,9 +34,8 @@ describe("focused CAD editors", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Y depth" }), { target: { value: "4" } });
     fireEvent.change(frontRow.getByRole("textbox", { name: "Compartment 1 label" }), { target: { value: "Short screws" } });
     expect(frontRow.getByRole("textbox", { name: "Row depth (mm)" })).toHaveAttribute("placeholder", "Auto · 50.55");
-    await userEvent.click(screen.getByRole("button", { name: "Generate 3D preview" }));
-    await waitFor(() => expect(engine).toHaveBeenCalledTimes(1));
-    const [request] = engine.mock.calls[0];
+    await screen.findByText("3D preview ready");
+    const [request] = engine.mock.calls.at(-1)!;
     if (request.kind !== "gridfinity") throw new Error("Expected a Gridfinity request");
     const payload = request.design as { rows: Array<{ depth: number; compartments: Array<{ label: string }> }> };
     expect(payload).toMatchObject({ x: 3, y: 4, z: 4, geometry: { tabWidth: 9, scoopRadius: 10, labelHeight: 4.5 } });
@@ -63,10 +62,9 @@ describe("focused CAD editors", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /Lite bin/i }));
     fireEvent.change(screen.getByRole("textbox", { name: /Rows/i }), { target: { value: "3" } });
-    await userEvent.click(screen.getByRole("button", { name: "Generate preview" }));
 
-    await waitFor(() => expect(engine).toHaveBeenCalledTimes(1));
-    const [payload] = engine.mock.calls[0];
+    await screen.findByText(/Preview ready · 100 B/);
+    const [payload] = engine.mock.calls.at(-1)!;
     expect(payload.files.map((file) => file.name)).toEqual([
       "gridfinity-rebuilt-lite.scad",
       "gridfinity-rebuilt-utility.scad",
@@ -84,7 +82,6 @@ describe("focused CAD editors", () => {
       style_hole: 0,
       style_tab: 1,
     });
-    expect(await screen.findByText(/Preview ready · 100 B/)).toBeInTheDocument();
   });
 
   it("maps Gridfinity baseplate style labels back to their upstream integers", async () => {
@@ -94,10 +91,9 @@ describe("focused CAD editors", () => {
     await userEvent.click(screen.getByRole("button", { name: /Baseplate/i }));
     await userEvent.selectOptions(screen.getByRole("combobox", { name: /Plate style/i }), "Weighted");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: /Screw holes/i }), "Counterbore");
-    await userEvent.click(screen.getByRole("button", { name: "Generate preview" }));
 
-    await waitFor(() => expect(engine).toHaveBeenCalledTimes(1));
-    const [payload] = engine.mock.calls[0];
+    await screen.findByText(/Preview ready · 100 B/);
+    const [payload] = engine.mock.calls.at(-1)!;
     expect(payload.files.map((file) => file.name)).toEqual([
       "gridfinity-rebuilt-baseplate.scad",
       "gridfinity-rebuilt-utility.scad",
@@ -126,10 +122,9 @@ describe("focused CAD editors", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /Full tile/i }));
     fireEvent.change(screen.getByRole("textbox", { name: /Width/i }), { target: { value: "3" } });
-    await userEvent.click(screen.getByRole("button", { name: "Generate preview" }));
 
-    await waitFor(() => expect(engine).toHaveBeenCalledTimes(1));
-    const [payload] = engine.mock.calls[0];
+    await screen.findByText(/Preview ready · 100 B/);
+    const [payload] = engine.mock.calls.at(-1)!;
     expect(payload.files.map((file) => file.name)).toEqual(["openGrid.scad"]);
     expect(payload.mainFile).toBe("openGrid.scad");
     expect(payload.parameters).toMatchObject({
@@ -138,6 +133,28 @@ describe("focused CAD editors", () => {
       Full_or_Lite: "Full",
       Tile_Size: 28,
     });
+  });
+
+  it("coalesces edits during an automatic preview and displays the latest result", async () => {
+    let finishInitial!: (result: CadRenderResult) => void;
+    const engine = vi.mocked(runScad)
+      .mockReturnValueOnce(new Promise((resolve) => { finishInitial = resolve; }))
+      .mockResolvedValue({ buffer: new ArrayBuffer(200), duration: 150 });
+    renderWithUi(<ParametricCadEditor kind="opengrid" />);
+
+    await waitFor(() => expect(engine).toHaveBeenCalledTimes(1));
+    const width = screen.getByRole("textbox", { name: "Width", exact: true });
+    fireEvent.change(width, { target: { value: "3" } });
+    fireEvent.change(width, { target: { value: "4" } });
+    await act(async () => finishInitial(renderResult));
+
+    expect(screen.queryByText(/Preview ready · 100 B/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/Preview ready · 200 B/)).toBeInTheDocument();
+    expect(engine).toHaveBeenCalledTimes(2);
+    expect(engine).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mode: "preview", parameters: expect.objectContaining({ Board_Width: 4 }) }),
+      expect.any(AbortSignal),
+    );
   });
 
   it("loads the explored Underware 2.0 and Monokini component catalogue", () => {

@@ -36,9 +36,8 @@ Editor** for transient parametric CAD work.
 
 1. Select the type of component from the library on the left.
 2. Adjust the component parameters on the right.
-3. Choose **Generate preview**.
-4. Inspect the interactive 3D preview.
-5. Export the generated STL when satisfied.
+3. Inspect the 3D preview. It loads automatically and updates after a short pause in editing.
+4. Export the generated STL when satisfied.
 
 The pre-loaded SCAD and generated geometry are processed transiently and are
 not stored in Klippee. Component choices and parameters are saved only in the
@@ -69,8 +68,8 @@ row depths on Auto. Enter a row depth in millimetres to set it explicitly.
 - Enter a single-line label of up to 80 characters for each tab, or leave it
   blank. The generator scales text to fit and reports characters that its
   label font cannot draw.
-- **Plan** updates as you edit. Choose **Generate 3D preview** to inspect
-  the scoops, stacking lip and engraved tabs.
+- **3D** previews the scoops, stacking lip, and engraved tabs automatically.
+  Switch to **Plan** to inspect the compartment layout as you edit.
 - **Export STL** downloads the engraved bin. **Export with label inlay**
   downloads a ZIP with `bin.stl` and `labels.stl`. Extract both, import them
   into the slicer together as one object with two parts, and assign the label

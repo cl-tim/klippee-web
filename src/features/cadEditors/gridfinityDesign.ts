@@ -94,7 +94,7 @@ function fitDimensions(values: Dimension[], span: number, minimum: number, name:
   return { dimensions, fitted };
 }
 
-export function gridfinityLayout(design: GridfinityDesign) {
+export function gridfinityLayout(design: Omit<GridfinityDesign, "id" | "name">) {
   const x = number(design.x, 1, 8, "X width");
   const y = number(design.y, 1, 8, "Y depth");
   const z = number(design.z, 2, 20, "Z height");

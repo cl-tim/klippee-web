@@ -1137,7 +1137,31 @@ body.is-resizing-openscad * {
 
 .cad-parameter-panel > .openscad-parameter-scroll {
   flex: 1;
+  grid-template-columns: minmax(0, 1fr);
   padding: 6px 18px 18px;
+}
+
+.cad-parameter-sections {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  container: cad-parameters / inline-size;
+}
+
+.cad-parameter-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: end;
+  gap: 12px;
+}
+
+.cad-parameter-fields > div { min-width: 0; }
+
+@media (min-width: 640px) {
+  @container cad-parameters (min-width: 17.5rem) {
+    .cad-parameter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cad-parameter-fields > :not([data-compact]) { grid-column: 1 / -1; }
+  }
 }
 
 .cad-fit-warning {
@@ -1257,16 +1281,15 @@ body.is-resizing-openscad * {
   .cad-parameter-panel {
     grid-column: 1 / -1;
     grid-row: 2;
+    min-height: min-content;
     border-top: 1px solid var(--border);
     border-left: 0;
   }
 
   .cad-parameter-panel > .openscad-parameter-scroll {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex: none;
     overflow: visible;
   }
-
-  .cad-parameter-panel > .gridfinity-settings { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 1040px) {
@@ -8333,6 +8356,33 @@ textarea.orca-field-input { resize: vertical; font-family: var(--font-mono, mono
 }
 
 .mantine-Button-root[data-variant="default"]:not(:disabled):not([data-disabled]) { color: var(--foreground); }
+
+/* Override the unlayered Mantine accordion styles in the CAD parameter pane. */
+.cad-parameter-sections .cad-parameter-section {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.cad-parameter-sections .cad-parameter-section-control {
+  min-height: 44px;
+  padding-inline: 12px;
+  border-radius: calc(var(--radius) - 1px);
+  background: var(--accent-soft);
+  color: var(--foreground);
+}
+
+.cad-parameter-sections .cad-parameter-section-control:hover {
+  background: color-mix(in srgb, var(--accent-soft) 88%, var(--primary));
+}
+
+.cad-parameter-sections .cad-parameter-section-control[data-active] {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.cad-parameter-sections .cad-parameter-section-control:focus-visible { outline-offset: -3px; }
+.cad-parameter-sections .cad-parameter-section-title { font-weight: 700; }
 
 .openscad-viewer-canvas canvas:focus-visible { outline-offset: -3px; }
 

@@ -60,8 +60,8 @@ creates an editable copy with the reference labels, layout, and starting
 height. Screw rows keep their relative depths as you resize the tray with the
 row depths on Auto. Enter a row depth in millimetres to set it explicitly.
 
-- **X width** and **Y depth** use whole 42 mm Gridfinity units from 1 to 8.
-  **Z height** accepts fractional 7 mm units from 2 to 20. The stacking lip
+- **X** (width) and **Y** (depth) use whole 42 mm Gridfinity units from 1 to 8.
+  **Z** (height) accepts fractional 7 mm units from 2 to 20. The stacking lip
   adds 3.8 mm to the finished height.
 - Add rows from front to back. Set row depths and compartment widths in
   millimetres, or leave fields blank to divide the available space after

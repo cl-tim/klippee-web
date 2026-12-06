@@ -2,10 +2,10 @@ import { ActionIcon, Popover, Text } from "@mantine/core";
 import { CircleHelp } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
-export function FieldHelp({ label, children }: { label: string; children: ReactNode }) {
+export function FieldHelp({ label, children, withinPortal = false }: { label: string; children: ReactNode; withinPortal?: boolean }) {
   const [opened, setOpened] = useState(false);
   const descriptionId = useId();
-  return <Popover opened={opened} onChange={setOpened} position="bottom-end" width={320} withinPortal={false} trapFocus returnFocus shadow="md">
+  return <Popover opened={opened} onChange={setOpened} position="bottom-end" width={320} withinPortal={withinPortal} trapFocus returnFocus shadow="md">
     <Popover.Target>
       <ActionIcon type="button" variant="subtle" color="gray" size={44} style={{ flexShrink: 0 }}
         aria-label={`Help for ${label}`} data-mantine-stop-propagation={opened || undefined}
@@ -22,15 +22,15 @@ export function FieldHelp({ label, children }: { label: string; children: ReactN
   </Popover>;
 }
 
-export function FieldLabel({ label, htmlFor, children }: { label: string; htmlFor: string; children: ReactNode }) {
-  return <HelpRow label={label} help={children}>
+export function FieldLabel({ label, htmlFor, children, withinPortal }: { label: string; htmlFor: string; children: ReactNode; withinPortal?: boolean }) {
+  return <HelpRow label={label} help={children} withinPortal={withinPortal}>
     <Text component="label" htmlFor={htmlFor} size="sm" fw={500}>{label}</Text>
   </HelpRow>;
 }
 
-export function HelpRow({ label, help, children }: { label: string; help: ReactNode; children: ReactNode }) {
+export function HelpRow({ label, help, children, withinPortal }: { label: string; help: ReactNode; children: ReactNode; withinPortal?: boolean }) {
   return <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, minWidth: 0 }}>
     {children}
-    <FieldHelp label={label}>{help}</FieldHelp>
+    <FieldHelp label={label} withinPortal={withinPortal}>{help}</FieldHelp>
   </div>;
 }

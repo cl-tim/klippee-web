@@ -231,8 +231,8 @@ try {
   await page.goto(new URL("/gridfinity", baseUrl).href, { waitUntil: "commit" });
   const selectedBins = page.getByRole("button", { name: "Bins", exact: true, pressed: true });
   await selectedBins.waitFor({ timeout: 60_000 });
-  assert.equal(await page.getByRole("textbox", { name: "Width", exact: true }).inputValue(), "2");
-  assert.equal(await page.getByRole("textbox", { name: "Depth", exact: true }).inputValue(), "1");
+  assert.equal(await page.getByRole("textbox", { name: "X", exact: true }).inputValue(), "2");
+  assert.equal(await page.getByRole("textbox", { name: "Y", exact: true }).inputValue(), "1");
   const labelTab = page.getByRole("combobox", { name: "Label tab", exact: true });
   assert.equal(await labelTab.inputValue(), "Full");
   await panelStatus.waitFor({ timeout: 60_000 });
@@ -257,7 +257,7 @@ try {
   await labelTab.selectOption("Full");
   console.log("ok - Gridfinity 2×1 preview and export have a full-width label shelf and a flush stacking lip");
 
-  await page.getByRole("textbox", { name: "Height", exact: true }).fill("1.5");
+  await page.getByRole("textbox", { name: "Z", exact: true }).fill("1.5");
   await panelStatus.waitFor({ timeout: 60_000 });
   assert.ok(closedMeshVolume(await exportStl()) < fullExportVolume, "The shallow 1.5-unit bin must still export");
   await page.getByRole("button", { name: "Reset parameters", exact: true }).click();

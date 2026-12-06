@@ -34,24 +34,26 @@ export function ParameterControl({
   parameter,
   value,
   onChange,
+  helpWithinPortal,
 }: {
   parameter: ParameterControlField;
   value: ParameterControlValue;
   onChange: (value: ParameterControlValue) => void;
+  helpWithinPortal?: boolean;
 }) {
   const inputId = useId();
   if (parameter.type === "boolean") {
     const checkbox = <Checkbox checked={Boolean(value)} label={parameter.label} onChange={(event) => onChange(event.currentTarget.checked)} />;
     return (
       <div className="openscad-toggle-row">
-        {parameter.description ? <HelpRow label={parameter.label} help={parameter.description}>{checkbox}</HelpRow> : checkbox}
+        {parameter.description ? <HelpRow label={parameter.label} help={parameter.description} withinPortal={helpWithinPortal}>{checkbox}</HelpRow> : checkbox}
       </div>
     );
   }
   return (
     <Stack className="field openscad-parameter-field" gap={6}>
       <div className="openscad-parameter-copy">
-        {parameter.description ? <FieldLabel label={parameter.label} htmlFor={inputId}>{parameter.description}</FieldLabel>
+        {parameter.description ? <FieldLabel label={parameter.label} htmlFor={inputId} withinPortal={helpWithinPortal}>{parameter.description}</FieldLabel>
           : <Text component="label" htmlFor={inputId} fw={600} size="sm">{parameter.label}</Text>}
       </div>
       {parameter.type === "select" ? (

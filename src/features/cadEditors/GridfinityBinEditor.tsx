@@ -271,12 +271,12 @@ function BinDesignEditor({
           />
           <TextInput label="Design name" maxLength={80} onChange={(event) => onChange({ ...design, name: event.currentTarget.value })} value={design.name} />
           <SimpleGrid cols={3} spacing="xs">
-            {(["x", "y", "z"] as const).map((axis, index) => (
+            {(["x", "y", "z"] as const).map((axis) => (
               <NumberInput
                 allowDecimal={axis === "z"}
                 clampBehavior="none"
                 key={axis}
-                label={["X width", "Y depth", "Z height"][index]}
+                label={axis.toUpperCase()}
                 min={axis === "z" ? 2 : 1}
                 max={axis === "z" ? 20 : 8}
                 onChange={(value) => onChange({ ...design, [axis]: value })}

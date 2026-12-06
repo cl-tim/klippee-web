@@ -31,7 +31,7 @@ describe("focused CAD editors", () => {
     expect(frontRow.getByRole("textbox", { name: "Compartment 1 label" })).toHaveValue("M2.5x4");
     expect(frontRow.getByRole("textbox", { name: "Row depth (mm)" })).toHaveAttribute("placeholder", "Auto · 37.42");
 
-    fireEvent.change(screen.getByRole("textbox", { name: "Y depth" }), { target: { value: "4" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Y", exact: true }), { target: { value: "4" } });
     fireEvent.change(frontRow.getByRole("textbox", { name: "Compartment 1 label" }), { target: { value: "Short screws" } });
     expect(frontRow.getByRole("textbox", { name: "Row depth (mm)" })).toHaveAttribute("placeholder", "Auto · 50.55");
     await screen.findByText("3D preview ready");
@@ -68,17 +68,20 @@ describe("focused CAD editors", () => {
     expect(components.getByRole("button", { name: "Bins", exact: true })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("heading", { name: "Bins", exact: true })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Label tab", exact: true })).toHaveValue("Full");
-    const width = () => screen.getByRole("textbox", { name: "Width", exact: true });
-    expect(width()).toHaveValue("2");
-    fireEvent.change(width(), { target: { value: "3" } });
+    const x = () => screen.getByRole("textbox", { name: "X", exact: true });
+    expect(x()).toHaveValue("2");
+    expect(screen.getByRole("textbox", { name: "Y", exact: true })).toHaveValue("1");
+    expect(screen.getByRole("textbox", { name: "Z", exact: true })).toHaveValue("6");
+    fireEvent.change(x(), { target: { value: "3" } });
 
     await userEvent.click(components.getByRole("button", { name: "Baseplates", exact: true }));
-    expect(width()).toHaveValue("6");
+    expect(x()).toHaveValue("6");
+    expect(screen.getByRole("textbox", { name: "Y", exact: true })).toHaveValue("4");
     editor.unmount();
 
     renderWithUi(<ParametricCadEditor kind="gridfinity" />);
     expect(screen.getByRole("button", { name: "Bins", exact: true })).toHaveAttribute("aria-pressed", "true");
-    expect(width()).toHaveValue("3");
+    expect(x()).toHaveValue("3");
   });
 
   it("updates the saved default shelf and remembers an explicit Auto choice", async () => {
@@ -105,7 +108,7 @@ describe("focused CAD editors", () => {
       parameters: { gridx: 4, style_tab: "Auto" },
     }));
     renderWithUi(<ParametricCadEditor kind="gridfinity" />);
-    expect(screen.getByRole("textbox", { name: "Width", exact: true })).toHaveValue("4");
+    expect(screen.getByRole("textbox", { name: "X", exact: true })).toHaveValue("4");
     expect(screen.getByRole("combobox", { name: "Label tab", exact: true })).toHaveValue("Auto");
   });
 

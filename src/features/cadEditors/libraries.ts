@@ -144,13 +144,13 @@ function gridfinityHeightFields(defaultHeight: number): ParameterField[] {
   return [
     select(
       "gridz_define",
-      "Height measured in",
+      "Z measured in",
       "Size",
       GRIDFINITY_HEIGHT_MODES[0],
       GRIDFINITY_HEIGHT_MODES,
-      "Choose what the height value below means.",
+      "Choose how Z is measured.",
     ),
-    number("gridz", "Height", "Size", defaultHeight, 1, 240, 0.5, "Units or millimetres, per the mode above"),
+    number("gridz", "Z", "Size", defaultHeight, 1, 240, 0.5, "Height in units or millimetres, per the mode above"),
     boolean("enable_zsnap", "Snap to 7 mm", "Size", false, "Round the height up to the next 7 mm increment."),
   ];
 }
@@ -216,8 +216,8 @@ const gridfinityModels: CadComponentModel[] = [
     description: "Bins with equal compartments, label tabs, and scooped floors.",
     family: "Gridfinity Rebuilt",
     fields: [
-      number("gridx", "Width", "Size", 2, 0.5, 16, 0.5, "Gridfinity units (42 mm each)"),
-      number("gridy", "Depth", "Size", 1, 0.5, 16, 0.5, "Gridfinity units (42 mm each)"),
+      number("gridx", "X", "Size", 2, 0.5, 16, 0.5, "Width in Gridfinity units (42 mm each)"),
+      number("gridy", "Y", "Size", 1, 0.5, 16, 0.5, "Depth in Gridfinity units (42 mm each)"),
       ...gridfinityHeightFields(6),
       number("divx", "Columns", "Compartments", 1, 1, 12, 1),
       number("divy", "Rows", "Compartments", 1, 1, 12, 1),
@@ -242,8 +242,8 @@ const gridfinityModels: CadComponentModel[] = [
     description: "Bins with a hollow base to save filament and print time.",
     family: "Gridfinity Rebuilt",
     fields: [
-      number("gridx", "Width", "Size", 2, 0.5, 16, 0.5, "Gridfinity units (42 mm each)"),
-      number("gridy", "Depth", "Size", 2, 0.5, 16, 0.5, "Gridfinity units (42 mm each)"),
+      number("gridx", "X", "Size", 2, 0.5, 16, 0.5, "Width in Gridfinity units (42 mm each)"),
+      number("gridy", "Y", "Size", 2, 0.5, 16, 0.5, "Depth in Gridfinity units (42 mm each)"),
       ...gridfinityHeightFields(6),
       number("divx", "Columns", "Compartments", 2, 1, 12, 1),
       number("divy", "Rows", "Compartments", 2, 1, 12, 1),
@@ -265,8 +265,8 @@ const gridfinityModels: CadComponentModel[] = [
     description: "Thin, weighted, or skeletonized plates with magnet and screw options.",
     family: "Gridfinity Rebuilt",
     fields: [
-      number("gridx", "Width", "Size", 4, 0, 16, 1, "Gridfinity units; 0 fills the drawer width below."),
-      number("gridy", "Depth", "Size", 4, 0, 16, 1, "Gridfinity units; 0 fills the drawer depth below."),
+      number("gridx", "X", "Size", 4, 0, 16, 1, "Width in Gridfinity units. Set to 0 to fill the drawer width below."),
+      number("gridy", "Y", "Size", 4, 0, 16, 1, "Depth in Gridfinity units. Set to 0 to fill the drawer depth below."),
       number("distancex", "Drawer width", "Fit to drawer", 0, 0, 800, 1, "Millimetres; 0 ignores this."),
       number("distancey", "Drawer depth", "Fit to drawer", 0, 0, 800, 1, "Millimetres; 0 ignores this."),
       select("style_plate", "Plate style", "Construction", GRIDFINITY_PLATE_STYLES[2], GRIDFINITY_PLATE_STYLES),

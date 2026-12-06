@@ -319,21 +319,34 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
               value={model.id}
             />
           )}
-          <Accordion key={modelId} defaultValue={groups.map((_, index) => `group-${index}`)} multiple>
+          <Accordion
+            key={modelId}
+            className="cad-parameter-sections"
+            classNames={{
+              item: "cad-parameter-section",
+              control: "cad-parameter-section-control",
+              label: "cad-parameter-section-title",
+            }}
+            defaultValue={groups.map((_, index) => `group-${index}`)}
+            multiple
+            order={3}
+          >
             {groups.map(([group, fields], index) => (
               <Accordion.Item key={group} value={`group-${index}`}>
                 <Accordion.Control>{group}</Accordion.Control>
                 <Accordion.Panel>
-                  <Stack gap="sm">
+                  <div className="cad-parameter-fields">
                     {fields.map((field) => (
-                      <ParameterControl
-                        key={field.key}
-                        onChange={(value) => changeParameter(field.key, value)}
-                        parameter={field}
-                        value={parameters[field.key] ?? field.defaultValue}
-                      />
+                      <div key={field.key} data-compact={field.type === "number" || undefined}>
+                        <ParameterControl
+                          helpWithinPortal
+                          onChange={(value) => changeParameter(field.key, value)}
+                          parameter={field}
+                          value={parameters[field.key] ?? field.defaultValue}
+                        />
+                      </div>
                     ))}
-                  </Stack>
+                  </div>
                 </Accordion.Panel>
               </Accordion.Item>
             ))}

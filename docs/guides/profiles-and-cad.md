@@ -39,9 +39,10 @@ Editor** for transient parametric CAD work.
 3. Inspect the 3D preview. It loads automatically and updates after a short pause in editing.
 4. Export the generated STL when satisfied.
 
-The pre-loaded SCAD and generated geometry are processed transiently and are
-not stored in Klippee. Component choices and parameters are saved only in the
-current browser.
+The browser generates the geometry and saves parameter settings for each
+component. OpenGrid opens **Lite Tile**. Underware opens **Straight Channel**
+with the Monokini design selected. For components that have both versions, use
+**Design** to choose between Underware 2.0 and Monokini.
 
 ## Design labelled Gridfinity bins and trays
 

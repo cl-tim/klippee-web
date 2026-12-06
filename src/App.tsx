@@ -387,7 +387,7 @@ function AppShell() {
           <Route
             element={(
               <Suspense fallback={<EmptyPanel title="Preparing OpenGrid Editor" />}>
-                <ParametricCadEditor key="opengrid" kind="opengrid" />
+                <ParametricCadEditor key={`opengrid-${navigationKey}`} kind="opengrid" />
               </Suspense>
             )}
             path="/opengrid"
@@ -395,7 +395,7 @@ function AppShell() {
           <Route
             element={(
               <Suspense fallback={<EmptyPanel title="Preparing OpenGrid Underware Editor" />}>
-                <ParametricCadEditor key="underware" kind="underware" />
+                <ParametricCadEditor key={`underware-${navigationKey}`} kind="underware" />
               </Suspense>
             )}
             path="/opengrid-underware"

@@ -5,7 +5,7 @@ import {
   RotateCcw,
   Search,
 } from "lucide-react";
-import { Accordion, Badge, Button, Group, Stack, Text, TextInput, Title, UnstyledButton } from "@mantine/core";
+import { Accordion, Badge, Button, Group, NativeSelect, Stack, Text, TextInput, Title, UnstyledButton } from "@mantine/core";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { formatBytes } from "../../app/format";
 import { downloadBlob } from "../../rendering";
@@ -73,15 +73,15 @@ function ComponentOption({ name, description, accent, selected, onSelect }: {
 export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
   const library = cadEditorLibraries[kind];
   const isGridfinity = kind === "gridfinity";
+  const componentChoices = library.componentChoices ?? library.models;
   const initialState = useMemo(() => loadStoredState(kind), [kind]);
-  const initialModel = (isGridfinity ? undefined : library.models.find((model) => model.id === initialState.modelId))
-    ?? library.models[0];
+  const initialModel = componentChoices[0];
   const [labelledBins, setLabelledBins] = useState(false);
   const [modelId, setModelId] = useState(initialModel.id);
   const [parametersByModel, setParametersByModel] = useState<Record<string, ParameterValues>>(() => {
     const { modelId: savedId, parameters: savedParameters, parametersByModel: savedDrafts } = initialState;
     const legacyDraft = savedId && savedParameters ? { [savedId]: savedParameters } : {};
-    const drafts = isGridfinity ? { ...legacyDraft, ...savedDrafts } : legacyDraft;
+    const drafts = { ...legacyDraft, ...savedDrafts };
     return {
       ...drafts,
       [initialModel.id]: { ...defaultValuesFor(initialModel), ...drafts[initialModel.id], ...initialModel.fixedValues },
@@ -92,7 +92,9 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
   const [exportStatus, setExportStatus] = useState("");
   const [exportError, setExportError] = useState("");
   const requestControllerRef = useRef<AbortController | null>(null);
-  const model = library.models.find((candidate) => candidate.id === modelId) ?? library.models[0];
+  const model = library.models.find((candidate) => candidate.id === modelId) ?? initialModel;
+  const componentKey = model.variantKey ?? model.id;
+  const designs = library.models.filter((candidate) => (candidate.variantKey ?? candidate.id) === componentKey);
   const parameters = parametersByModel[model.id];
 
   const request = useMemo<ScadRequest>(() => ({
@@ -115,12 +117,11 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
 
   useEffect(() => {
     try {
-      const state = isGridfinity ? { parametersByModel } : { modelId, parameters };
-      localStorage.setItem(library.storageKey, JSON.stringify(state));
+      localStorage.setItem(library.storageKey, JSON.stringify({ parametersByModel }));
     } catch {
       // Rendering remains available when browser storage is disabled.
     }
-  }, [isGridfinity, library.storageKey, modelId, parameters, parametersByModel]);
+  }, [library.storageKey, parametersByModel]);
 
   const groups = useMemo(() => {
     const grouped = new Map<string, ParameterField[]>();
@@ -132,33 +133,24 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
 
   const visibleModels = useMemo(() => {
     const query = filter.trim().toLowerCase();
-    return query
-      ? library.models.filter((candidate) =>
-          `${candidate.name} ${candidate.shortName} ${candidate.category} ${candidate.family ?? ""}`
-            .toLowerCase()
-            .includes(query))
-      : library.models;
-  }, [filter, library.models]);
-
-  const modelGroups = useMemo(() => {
-    const grouped = new Map<string, CadComponentModel[]>();
-    for (const candidate of visibleModels) {
-      const label = isGridfinity ? "" : [candidate.family, candidate.category].filter(Boolean).join(" · ");
-      grouped.set(label, [...(grouped.get(label) ?? []), candidate]);
-    }
-    return [...grouped.entries()];
-  }, [isGridfinity, visibleModels]);
+    if (!query) return componentChoices;
+    const matches = library.models.filter((candidate) =>
+      `${candidate.name} ${candidate.shortName} ${candidate.category} ${candidate.family ?? ""}`
+        .toLowerCase().includes(query));
+    const keys = new Set(matches.map((candidate) => candidate.variantKey ?? candidate.id));
+    return componentChoices.filter((candidate) => keys.has(candidate.variantKey ?? candidate.id));
+  }, [componentChoices, filter, library.models]);
 
   function chooseModel(nextModel: CadComponentModel) {
-    if (isGridfinity && !labelledBins && nextModel.id === model.id) return;
+    if (!labelledBins && nextModel.id === model.id) return;
     requestControllerRef.current?.abort();
     setLabelledBins(false);
     setModelId(nextModel.id);
     setParametersByModel((current) => ({
-      ...(isGridfinity ? current : {}),
+      ...current,
       [nextModel.id]: {
         ...defaultValuesFor(nextModel),
-        ...(isGridfinity ? current[nextModel.id] : undefined),
+        ...current[nextModel.id],
         ...nextModel.fixedValues,
       },
     }));
@@ -213,7 +205,7 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
         <header className="cad-editor-title">
           <HelpRow label={library.title} help={library.description}><Title order={1}>{library.title}</Title></HelpRow>
         </header>
-        {!isGridfinity && (
+        {kind === "underware" && (
           <TextInput
             aria-label="Search components"
             leftSection={<Search aria-hidden="true" size={16} />}
@@ -226,33 +218,31 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
           />
         )}
         <nav aria-label={`${library.title} components`} className="cad-component-list">
-          {modelGroups.map(([group, models]) => (
-            <section key={group}>
-              {group && <Text className="cad-component-group" fw={600} size="sm">{group}</Text>}
-              {models.map((candidate) => (
-                <ComponentOption
-                  accent={candidate.accent}
-                  description={candidate.description}
-                  key={candidate.id}
-                  name={candidate.shortName}
-                  onSelect={() => chooseModel(candidate)}
-                  selected={!labelledBins && candidate.id === model.id}
-                />
-              ))}
-              {isGridfinity && (
-                <ComponentOption
-                  accent="var(--primary)"
-                  description="Custom compartments, scoops, and engraved labels."
-                  name="Labelled Bins"
-                  onSelect={() => {
-                    requestControllerRef.current?.abort();
-                    setLabelledBins(true);
-                  }}
-                  selected={labelledBins}
-                />
-              )}
-            </section>
-          ))}
+          {visibleModels.map((candidate) => {
+            const selected = !labelledBins && (candidate.variantKey ?? candidate.id) === componentKey;
+            return (
+              <ComponentOption
+                accent={candidate.accent}
+                description={selected ? model.description : candidate.description}
+                key={candidate.id}
+                name={kind === "underware" ? candidate.name : candidate.shortName}
+                onSelect={() => { if (!selected) chooseModel(candidate); }}
+                selected={selected}
+              />
+            );
+          })}
+          {isGridfinity && (
+            <ComponentOption
+              accent="var(--primary)"
+              description="Custom compartments, scoops, and engraved labels."
+              name="Labelled Bins"
+              onSelect={() => {
+                requestControllerRef.current?.abort();
+                setLabelledBins(true);
+              }}
+              selected={labelledBins}
+            />
+          )}
           {!visibleModels.length && <Text className="cad-empty-search" c="dimmed">No matching components.</Text>}
         </nav>
         <footer className="cad-editor-attribution">
@@ -302,6 +292,19 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
           </Button>
         </header>
         <div className="openscad-parameter-scroll">
+          {designs.length > 1 && (
+            <NativeSelect
+              data={designs.map((design) => ({ label: design.family ?? design.name, value: design.id }))}
+              label="Design"
+              mx="sm"
+              mb="sm"
+              onChange={(event) => {
+                const nextDesign = designs.find((design) => design.id === event.currentTarget.value);
+                if (nextDesign) chooseModel(nextDesign);
+              }}
+              value={model.id}
+            />
+          )}
           <Accordion key={modelId} defaultValue={groups.map((_, index) => `group-${index}`)} multiple>
             {groups.map(([group, fields], index) => (
               <Accordion.Item key={group} value={`group-${index}`}>

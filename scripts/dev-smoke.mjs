@@ -92,6 +92,8 @@ try {
   console.log("ok - OpenSCAD previews automatically and renders text after a source edit under CSP");
 
   await page.goto(new URL("/opengrid", baseUrl).href, { waitUntil: "commit" });
+  const liteTile = page.getByRole("button", { name: "Lite Tile", exact: true, pressed: true });
+  await liteTile.waitFor({ timeout: 60_000 });
   const panelStatus = page.getByRole("status").filter({ hasText: /^Preview ready/ });
   await panelStatus.waitFor({ timeout: 60_000 });
   const originalSize = (await panelStatus.textContent()).split(" · ")[1];
@@ -101,7 +103,26 @@ try {
   const panelDownload = page.waitForEvent("download", { timeout: 60_000 });
   await page.getByRole("button", { name: "Export STL", exact: true }).click();
   assertBinaryStl(await readFile(await (await panelDownload).path()));
-  console.log("ok - OpenGrid previews automatically, refreshes after edits, and exports STL");
+  await page.getByRole("button", { name: "Full Tile", exact: true }).click();
+  await page.getByRole("link", { name: "OpenGrid Editor", exact: true }).click();
+  await liteTile.waitFor({ timeout: 60_000 });
+  console.log("ok - OpenGrid opens Lite Tile by default, previews edits, and exports STL");
+
+  await page.goto(new URL("/opengrid-underware", baseUrl).href, { waitUntil: "commit" });
+  const straightChannel = page.getByRole("button", { name: "Straight Channel", exact: true, pressed: true });
+  await straightChannel.waitFor({ timeout: 60_000 });
+  const design = page.getByRole("combobox", { name: "Design", exact: true });
+  assert.equal(await design.inputValue(), "monokini-i-channel");
+  await panelStatus.waitFor({ timeout: 60_000 });
+  await design.selectOption("i-channel");
+  await panelStatus.waitFor({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Bridge Channel", exact: true }).click();
+  await page.getByRole("button", { name: "Bridge Channel", exact: true, pressed: true }).waitFor();
+  await page.getByRole("link", { name: "OpenGrid Underware Editor", exact: true }).click();
+  await straightChannel.waitFor({ timeout: 60_000 });
+  await design.locator("option:checked").filter({ hasText: /^Monokini$/ }).waitFor({ state: "attached" });
+  assert.equal(await design.inputValue(), "monokini-i-channel");
+  console.log("ok - Underware opens Straight Channel by default and previews both designs from one list entry");
 
   await page.goto(new URL("/gridfinity", baseUrl).href, { waitUntil: "commit" });
   const selectedBins = page.getByRole("button", { name: "Bins", exact: true, pressed: true });

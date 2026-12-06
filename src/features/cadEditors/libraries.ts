@@ -7,7 +7,10 @@ import gridfinityRebuiltLite from "./scad/gridfinity/gridfinity-rebuilt-lite.sca
 import gridfinityRebuiltUtility from "./scad/gridfinity/gridfinity-rebuilt-utility.scad?raw";
 import openGridSource from "./scad/opengrid/openGrid.scad?raw";
 import {
+  MODEL_CHOICES as exploredUnderwareChoices,
   MODELS as exploredUnderwareModels,
+  familyFor,
+  variantKeyFor,
   type ModelDefinition as ExploredUnderwareModel,
   type ParameterField,
   type ParameterValue,
@@ -35,6 +38,7 @@ export type CadComponentModel = {
   requiredFiles?: string[];
   renderParameters?: (values: Record<string, ParameterValue>) => Record<string, CadRenderParameter>;
   shortName: string;
+  variantKey?: string;
 };
 
 export type CadEditorLibrary = {
@@ -42,6 +46,7 @@ export type CadEditorLibrary = {
   description: string;
   id: CadEditorKind;
   models: CadComponentModel[];
+  componentChoices?: CadComponentModel[];
   sourceFiles: CadSourceFile[];
   storageKey: string;
   title: string;
@@ -324,7 +329,7 @@ const openGridModels: CadComponentModel[] = [
     id: "opengrid-lite-tile",
     name: "openGrid Lite Tile",
     requiredFiles: ["openGrid.scad"],
-    shortName: "Lite tile",
+    shortName: "Lite Tile",
   },
   {
     accent: "#71b8e8",
@@ -337,7 +342,7 @@ const openGridModels: CadComponentModel[] = [
     id: "opengrid-full-tile",
     name: "openGrid Full Tile",
     requiredFiles: ["openGrid.scad"],
-    shortName: "Full tile",
+    shortName: "Full Tile",
   },
   {
     accent: "#f6b94b",
@@ -365,7 +370,7 @@ const openGridModels: CadComponentModel[] = [
     id: "opengrid-fill-space",
     name: "openGrid Fill-space Layout",
     requiredFiles: ["openGrid.scad"],
-    shortName: "Fill-space layout",
+    shortName: "Fill-space Layout",
   },
 ];
 
@@ -384,12 +389,13 @@ function underwareModel(model: ExploredUnderwareModel): CadComponentModel {
     accent: model.accent,
     category: model.category,
     description: model.description,
-    family: model.family ?? "Underware 2.0",
+    family: familyFor(model),
     fields: model.fields,
     file: model.file,
     id: model.id,
     name: model.name,
     shortName: model.shortName,
+    variantKey: variantKeyFor(model),
   };
 }
 
@@ -425,6 +431,7 @@ export const cadEditorLibraries: Record<CadEditorKind, CadEditorLibrary> = {
     description: "Select a cable-management component, choose the Underware or Monokini design, and tune its fit before export.",
     id: "underware",
     models: exploredUnderwareModels.map(underwareModel),
+    componentChoices: exploredUnderwareChoices.map(underwareModel),
     sourceFiles: underwareSourceFiles,
     storageKey: "klippee.cad-editor.underware.v1",
     title: tabLabels.Underware,

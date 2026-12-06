@@ -138,17 +138,24 @@ describe("focused CAD editors", () => {
 
   it("uses the supplied openGrid generator for Lite, Full, and fill-space tiles", async () => {
     const engine = vi.mocked(runScad);
+    localStorage.setItem("klippee.cad-editor.opengrid-blackjackduck.v1", JSON.stringify({
+      modelId: "opengrid-full-tile",
+      parameters: { Board_Width: 4 },
+    }));
     renderWithUi(<ParametricCadEditor kind="opengrid" />);
 
     expect(screen.getByRole("heading", { level: 1, name: "OpenGrid Editor" })).toBeInTheDocument();
     const components = within(screen.getByRole("navigation", { name: "OpenGrid Editor components" }));
-    expect(components.getByRole("button", { name: /Lite tile/i })).toBeInTheDocument();
-    expect(components.getByRole("button", { name: /Full tile/i })).toBeInTheDocument();
-    expect(components.getByRole("button", { name: /Fill-space layout/i })).toBeInTheDocument();
+    expect(components.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Lite Tile", "Full Tile", "Fill-space Layout",
+    ]);
+    expect(components.getByRole("button", { name: "Lite Tile", exact: true })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("1 pre-loaded SCAD file")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /Full tile/i }));
-    fireEvent.change(screen.getByRole("textbox", { name: /Width/i }), { target: { value: "3" } });
+    const width = screen.getByRole("textbox", { name: "Width", exact: true });
+    expect(width).toHaveValue("4");
+    fireEvent.change(width, { target: { value: "3" } });
 
     await screen.findByText(/Preview ready · 100 B/);
     const [payload] = engine.mock.calls.at(-1)!;
@@ -184,15 +191,37 @@ describe("focused CAD editors", () => {
     );
   });
 
-  it("loads the explored Underware 2.0 and Monokini component catalogue", () => {
+  it("lists each Underware component once and keeps separate settings for its designs", async () => {
+    localStorage.setItem("klippee.cad-editor.underware.v1", JSON.stringify({
+      modelId: "i-channel",
+      parameters: { Channel_Length_Units: 5 },
+    }));
     renderWithUi(<ParametricCadEditor kind="underware" />);
 
     expect(screen.getByRole("heading", { level: 1, name: "OpenGrid Underware Editor" })).toBeInTheDocument();
     expect(screen.getByText("32 pre-loaded SCAD files")).toBeInTheDocument();
-    expect(screen.getAllByText(/Underware 2\.0/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Monokini/).length).toBeGreaterThan(0);
     const componentNavigation = screen.getByRole("navigation", { name: "OpenGrid Underware Editor components" });
-    expect(within(componentNavigation).getByRole("button", { name: /Clamshell/i })).toBeInTheDocument();
-    expect(within(componentNavigation).getByRole("button", { name: /Bridge/i })).toBeInTheDocument();
+    const components = within(componentNavigation);
+    const straight = components.getByRole("button", { name: "Straight Channel", exact: true });
+    expect(straight).toHaveAttribute("aria-pressed", "true");
+    expect(components.getByRole("button", { name: "Clamshell Item Holder", exact: true })).toBeInTheDocument();
+    expect(components.getByRole("button", { name: "Bridge Channel", exact: true })).toBeInTheDocument();
+
+    const designs = screen.getByRole("combobox", { name: "Design", exact: true });
+    expect(designs).toHaveValue("monokini-i-channel");
+    expect(within(designs).getAllByRole("option").map((option) => option.textContent)).toEqual(["Underware 2.0", "Monokini"]);
+    await waitFor(() => expect(runScad).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mainFile: "monokini_I_channel.scad", mode: "preview" }), expect.any(AbortSignal),
+    ));
+
+    await userEvent.selectOptions(designs, "i-channel");
+    expect(straight).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("textbox", { name: "Length in units", exact: true })).toHaveValue("5");
+    await waitFor(() => expect(runScad).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mainFile: "Underware_I_Channel.scad", mode: "preview" }), expect.any(AbortSignal),
+    ));
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search components" }), { target: { value: "bridge" } });
+    expect(components.getAllByRole("button")).toEqual([components.getByRole("button", { name: "Bridge Channel", exact: true })]);
   });
 });

@@ -110,16 +110,6 @@ const monokiniModel = (definition: Omit<ModelDefinition, "family" | "draftIsPrin
 
 export const MODELS: ModelDefinition[] = [
   {
-    id: "item-holder-clamshell", name: "Clamshell Item Holder", shortName: "Clamshell", category: "Holders", accent: "#f6b94b",
-    description: "Two opposing holders aligned to Multiboard or openGrid, including threaded mount converters.",
-    file: "Underware_Item_Holder_Clamshell_Style.scad", fields: holderFields(true),
-  },
-  {
-    id: "item-holder", name: "Item Holder", shortName: "Holder", category: "Holders", accent: "#f28779",
-    description: "A made-to-measure holder with configurable cutouts, walls and mounting backer.",
-    file: "Underware_Item_Holder.scad", fields: holderFields(false),
-  },
-  {
     id: "i-channel", name: "Straight Channel", shortName: "I channel", category: "Channels", accent: "#73cbbf",
     description: "Straight two-piece cable channel with optional side exits and labels.",
     file: "Underware_I_Channel.scad", fields: channelFields([
@@ -278,6 +268,16 @@ export const MODELS: ModelDefinition[] = [
       number("Snap_Thread_Height", "Thread height", "Fit", 3.6, 1, 12, 0.1),
       number("Slop", "Thread clearance", "Fit", 0.075, 0, 0.5, 0.005),
     ],
+  },
+  {
+    id: "item-holder-clamshell", name: "Clamshell Item Holder", shortName: "Clamshell", category: "Holders", accent: "#f6b94b",
+    description: "Two opposing holders aligned to Multiboard or openGrid, including threaded mount converters.",
+    file: "Underware_Item_Holder_Clamshell_Style.scad", fields: holderFields(true),
+  },
+  {
+    id: "item-holder", name: "Item Holder", shortName: "Holder", category: "Holders", accent: "#f28779",
+    description: "A made-to-measure holder with configurable cutouts, walls and mounting backer.",
+    file: "Underware_Item_Holder.scad", fields: holderFields(false),
   },
   monokiniModel({
     id: "monokini-i-channel", variantKey: "i-channel", name: "Straight Channel", shortName: "I channel", category: "Channels", accent: "#55c7b3",

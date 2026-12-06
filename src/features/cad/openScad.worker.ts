@@ -59,6 +59,69 @@ async function loadFont(url: string) {
   return new Uint8Array(await response.arrayBuffer());
 }
 
+function repairStlFacets(stl: Uint8Array): Uint8Array {
+  const headerSize = 84;
+  const facetSize = 50;
+  const view = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
+  const count = view.getUint32(80, true);
+  if (stl.byteLength !== headerSize + count * facetSize) return stl;
+
+  // Float32 conversion can collapse vertices or leave oppositely wound slivers
+  // at shared surfaces. Remove exact collapses and exact cancelling pairs.
+  const slivers = new Map<string, number>();
+  const cancelled = new Set<number>();
+  let end = headerSize;
+  for (let facet = headerSize; facet < stl.byteLength; facet += facetSize) {
+    const a = facet + 12;
+    const ax = view.getFloat32(a, true);
+    const ay = view.getFloat32(a + 4, true);
+    const az = view.getFloat32(a + 8, true);
+    const bx = view.getFloat32(a + 12, true);
+    const by = view.getFloat32(a + 16, true);
+    const bz = view.getFloat32(a + 20, true);
+    const cx = view.getFloat32(a + 24, true);
+    const cy = view.getFloat32(a + 28, true);
+    const cz = view.getFloat32(a + 32, true);
+    const ux = bx - ax, uy = by - ay, uz = bz - az;
+    const vx = cx - ax, vy = cy - ay, vz = cz - az;
+    if ((ux === 0 && uy === 0 && uz === 0) || (vx === 0 && vy === 0 && vz === 0) || (bx === cx && by === cy && bz === cz)) continue;
+
+    // Keep the candidate map small by considering only facets with very little
+    // area relative to their edge lengths. Pairing still requires exact vertices.
+    const nx = uy * vz - uz * vy;
+    const ny = uz * vx - ux * vz;
+    const nz = ux * vy - uy * vx;
+    const edgeScale = ux * ux + uy * uy + uz * uz + vx * vx + vy * vy + vz * vz
+      + (bx - cx) ** 2 + (by - cy) ** 2 + (bz - cz) ** 2;
+    if (Math.abs(nx) + Math.abs(ny) + Math.abs(nz) < 1e-6 * edgeScale) {
+      const vertices = [`${ax},${ay},${az}`, `${bx},${by},${bz}`, `${cx},${cy},${cz}`];
+      const first = vertices.indexOf([...vertices].sort()[0]);
+      const [p, q, r] = [vertices[first], vertices[(first + 1) % 3], vertices[(first + 2) % 3]];
+      const reverseKey = `${p}|${r}|${q}`;
+      const reverse = slivers.get(reverseKey);
+      if (reverse !== undefined) {
+        cancelled.add(reverse);
+        slivers.delete(reverseKey);
+        continue;
+      }
+      slivers.set(`${p}|${q}|${r}`, end);
+    }
+    if (end !== facet) stl.copyWithin(end, facet, facet + facetSize);
+    end += facetSize;
+  }
+  if (cancelled.size) {
+    const limit = end;
+    end = headerSize;
+    for (let facet = headerSize; facet < limit; facet += facetSize) {
+      if (cancelled.has(facet)) continue;
+      if (end !== facet) stl.copyWithin(end, facet, facet + facetSize);
+      end += facetSize;
+    }
+  }
+  view.setUint32(80, (end - headerSize) / facetSize, true);
+  return stl.subarray(0, end);
+}
+
 async function render(request: ScadRequest) {
   const started = performance.now();
   if (request.files.length < 1 || request.files.length > 64) throw new Error("Provide between 1 and 64 OpenSCAD files.");
@@ -101,9 +164,10 @@ async function render(request: ScadRequest) {
     if (exitCode) throw new Error(`OpenSCAD exited with code ${exitCode}.`);
     if (request.mode === "csg") return { csg: fs.readFile(output, { encoding: "utf8" }) };
     const bytes = fs.readFile(output, { encoding: "binary" });
-    if (bytes.byteLength <= 84) throw new Error("OpenSCAD produced an empty STL.");
     if (bytes.byteLength > 64 * 1024 * 1024) throw new Error("The OpenSCAD STL exceeds 64 MiB.");
-    return { buffer: Uint8Array.from(bytes).buffer, duration: performance.now() - started };
+    const stl = request.repairStlFacets && bytes.byteLength > 84 ? repairStlFacets(bytes) : bytes;
+    if (stl.byteLength <= 84) throw new Error("OpenSCAD produced an empty STL.");
+    return { buffer: Uint8Array.from(stl).buffer, duration: performance.now() - started };
   } catch (error) {
     const detail = messages.filter((line) => /error|warning/u.test(line.toLowerCase())).slice(0, 5).join("\n");
     const failure = new Error(detail || (error instanceof Error ? error.message : "OpenSCAD could not produce output."));

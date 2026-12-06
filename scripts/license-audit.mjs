@@ -49,6 +49,7 @@ const gridfinityLicense = await readFile(
   "utf8",
 );
 const gridfinityNotice = await readFile("src/features/cadEditors/scad/gridfinity/UPSTREAM.md", "utf8");
+const threadSource = await readFile("src/features/cadEditors/scad/gridfinity/src/external/threads-scad/threads.scad", "utf8");
 const openGridSource = await readFile("src/features/cadEditors/scad/opengrid/openGrid.scad", "utf8");
 const openGridNotice = await readFile("src/features/cadEditors/scad/opengrid/UPSTREAM.md", "utf8");
 if (!notice.includes("Browser CAD") || !notice.includes("processed in memory in the browser")) {
@@ -65,12 +66,14 @@ if (
 if (
   !notice.includes("Gridfinity Editor includes the model files")
   || !notice.includes("https://github.com/kennetek/gridfinity-rebuilt-openscad")
-  || !gridfinityNotice.includes("8622d755431f8ad7a67a64337b65c0d05894ad0e8eb2223b3c0e8b7ba964bd82")
+  || !gridfinityNotice.includes("910e22d8607fd7f5f51ad5e5cbc5287a76810bfd")
+  || !gridfinityNotice.includes("227358c816ba266ae848fb69e480b74988132d6ff4a0dd347d46cd3b3bce7ab8")
   || !gridfinityNotice.includes("License: MIT")
   || !gridfinityNotice.includes("Klippee production runtime: OpenSCAD 2026.04.05")
   || !gridfinitySource.includes("https://github.com/kennetek/gridfinity-rebuilt-openscad")
   || !gridfinityLicense.includes("Copyright (c) 2023 Kenneth Hodson")
   || !gridfinityLicense.includes("Copyright (c) 2023 Zachary Freedman and Voidstar Lab LLC")
+  || !threadSource.includes("https://creativecommons.org/publicdomain/zero/1.0/")
 ) {
   failures.push("Bundled Gridfinity Rebuilt sources must retain their pinned provenance and MIT disclosure");
 }

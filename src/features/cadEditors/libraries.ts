@@ -1,10 +1,5 @@
 import { tabLabels } from "../../app/constants";
 import { cadModelAttribution } from "./attribution";
-import gridfinityConstants from "./scad/gridfinity/gridfinity-constants.scad?raw";
-import gridfinityRebuiltBaseplate from "./scad/gridfinity/gridfinity-rebuilt-baseplate.scad?raw";
-import gridfinityRebuiltBins from "./scad/gridfinity/gridfinity-rebuilt-bins.scad?raw";
-import gridfinityRebuiltLite from "./scad/gridfinity/gridfinity-rebuilt-lite.scad?raw";
-import gridfinityRebuiltUtility from "./scad/gridfinity/gridfinity-rebuilt-utility.scad?raw";
 import openGridSource from "./scad/opengrid/openGrid.scad?raw";
 import {
   MODEL_CHOICES as exploredUnderwareChoices,
@@ -134,7 +129,12 @@ const GRIDFINITY_BIN_HOLES = [
 const GRIDFINITY_PLATE_STYLES = ["Thin", "Weighted", "Skeletonized"];
 const GRIDFINITY_PLATE_HOLES = ["None", "Countersink", "Counterbore"];
 
-const GRIDFINITY_SHARED_FILES = ["gridfinity-rebuilt-utility.scad", "gridfinity-constants.scad"];
+const gridfinitySourceFiles = Object.entries(import.meta.glob<string>("./scad/gridfinity/**/*.scad", {
+  eager: true,
+  import: "default",
+  query: "?raw",
+})).map(([path, source]) => ({ name: path.slice("./scad/gridfinity/".length), source }));
+const GRIDFINITY_SHARED_FILES = gridfinitySourceFiles.map(({ name }) => name).filter((name) => name.startsWith("src/"));
 
 function upstreamIndex(options: string[], value: ParameterValue): number {
   const index = options.indexOf(String(value));
@@ -165,18 +165,46 @@ function gridfinityBaseFields(): ParameterField[] {
   ];
 }
 
-function gridfinityBinParameters(values: Record<string, ParameterValue>): Record<string, CadRenderParameter> {
+function baseDivisions(size: number, divisions: ParameterValue): number {
+  // Match the legacy automatic subdivisions for fractional grid sizes.
+  return Math.round(Number(divisions)) || [1, 2, 3, 4, 5].find((count) =>
+    Math.abs(size * count - Math.round(size * count)) < 0.001) || 1;
+}
+
+function gridfinityBinParameters(values: Record<string, ParameterValue>, lite = false): Record<string, CadRenderParameter> {
+  const {
+    length, div_base_x, div_base_y, gridx, gridy, gridz_define,
+    style_hole, style_tab, enable_lip, enable_scoop, ...settings
+  } = values;
+  const holeStyle = upstreamIndex(GRIDFINITY_BIN_HOLES, style_hole);
+  const heightMode = upstreamIndex(GRIDFINITY_HEIGHT_MODES, gridz_define);
+  const width = Number(gridx);
+  const depth = Number(gridy);
+  const divisionsX = baseDivisions(width, div_base_x);
+  const divisionsY = baseDivisions(depth, div_base_y);
+  // Keep the footprint when dividing only the feet, and keep clearance fixed at 0.5 mm per foot.
+  const pitch = [Number(length) / divisionsX, Number(length) / divisionsY];
   return {
-    ...values,
-    gridz_define: upstreamIndex(GRIDFINITY_HEIGHT_MODES, values.gridz_define),
-    style_hole: upstreamIndex(GRIDFINITY_BIN_HOLES, values.style_hole),
-    style_tab: upstreamIndex(GRIDFINITY_TAB_STYLES, values.style_tab),
+    ...settings,
+    gridx: width * divisionsX,
+    gridy: depth * divisionsY,
+    GRID_DIMENSIONS_MM: pitch,
+    BASE_TOP_DIMENSIONS: pitch.map((axis) => axis - 0.5),
+    gridz_define: heightMode === 2 && enable_lip ? 3 : heightMode,
+    style_tab: upstreamIndex(GRIDFINITY_TAB_STYLES, style_tab),
+    refined_holes: false,
+    magnet_holes: holeStyle > 0,
+    screw_holes: holeStyle > 1,
+    printable_hole_top: holeStyle === 3,
+    ...(lite ? { style_lip: enable_lip ? 0 : 1, place_tab: 0 } : { include_lip: enable_lip, scoop: enable_scoop ? 1 : 0 }),
   };
 }
 
 function gridfinityBaseplateParameters(values: Record<string, ParameterValue>): Record<string, CadRenderParameter> {
+  const { length, ...settings } = values;
   return {
-    ...values,
+    ...settings,
+    l_grid: length,
     style_hole: upstreamIndex(GRIDFINITY_PLATE_HOLES, values.style_hole),
     style_plate: upstreamIndex(GRIDFINITY_PLATE_STYLES, values.style_plate),
   };
@@ -195,7 +223,7 @@ const gridfinityModels: CadComponentModel[] = [
       number("divx", "Columns", "Compartments", 1, 1, 12, 1),
       number("divy", "Rows", "Compartments", 1, 1, 12, 1),
       select("style_tab", "Label tab", "Compartments", GRIDFINITY_TAB_STYLES[1], GRIDFINITY_TAB_STYLES,
-        "Tabs are dropped automatically below 3 units of height."),
+        "Choose where the label shelf sits, or select None."),
       boolean("enable_scoop", "Scooped floor", "Compartments", true, "Adds the internal fillet that helps parts out."),
       boolean("enable_lip", "Stacking lip", "Construction", true),
       number("height_internal", "Internal height override", "Construction", 0, 0, 240, 0.5,
@@ -221,7 +249,7 @@ const gridfinityModels: CadComponentModel[] = [
       number("divx", "Columns", "Compartments", 2, 1, 12, 1),
       number("divy", "Rows", "Compartments", 2, 1, 12, 1),
       select("style_tab", "Label tab", "Compartments", GRIDFINITY_TAB_STYLES[1], GRIDFINITY_TAB_STYLES,
-        "Tabs are dropped automatically below 3 units of height."),
+        "Choose where the label shelf sits, or select None."),
       boolean("enable_lip", "Stacking lip", "Construction", true),
       ...gridfinityBaseFields(),
     ],
@@ -229,7 +257,7 @@ const gridfinityModels: CadComponentModel[] = [
     id: "gridfinity-rebuilt-lite-bin",
     name: "Lite Bins",
     requiredFiles: ["gridfinity-rebuilt-lite.scad", ...GRIDFINITY_SHARED_FILES],
-    renderParameters: gridfinityBinParameters,
+    renderParameters: (values) => gridfinityBinParameters(values, true),
     shortName: "Lite Bins",
   },
   {
@@ -405,13 +433,7 @@ export const cadEditorLibraries: Record<CadEditorKind, CadEditorLibrary> = {
     description: "Generate bins, baseplates, and custom labelled trays.",
     id: "gridfinity",
     models: gridfinityModels,
-    sourceFiles: [
-      { name: "gridfinity-rebuilt-bins.scad", source: gridfinityRebuiltBins },
-      { name: "gridfinity-rebuilt-lite.scad", source: gridfinityRebuiltLite },
-      { name: "gridfinity-rebuilt-baseplate.scad", source: gridfinityRebuiltBaseplate },
-      { name: "gridfinity-rebuilt-utility.scad", source: gridfinityRebuiltUtility },
-      { name: "gridfinity-constants.scad", source: gridfinityConstants },
-    ],
+    sourceFiles: gridfinitySourceFiles,
     storageKey: "klippee.cad-editor.gridfinity-rebuilt.v1",
     title: tabLabels.Gridfinity,
   },

@@ -29,10 +29,11 @@ Documentation and project source:
 https://handsonkatie.com/underware-2-0-the-made-to-measure-collection/
 
 The Gridfinity Editor includes the model files from Gridfinity Rebuilt in
-OpenSCAD by kennetek, licensed under the MIT License. The bundled sources are
-unmodified, pinned by SHA-256, and carry the retained upstream license,
+OpenSCAD 2.0.0 by kennetek, licensed under the MIT License. The bundled sources
+are pinned by SHA-256 and carry the retained upstream license,
 including the underlying Gridfinity MIT license by Zachary Freedman and
 Voidstar Lab LLC, in `src/features/cadEditors/scad/gridfinity/`.
+The release also includes the CC0 `threads.scad` by Ryan A. Colyer.
 
 Project source:
 https://github.com/kennetek/gridfinity-rebuilt-openscad

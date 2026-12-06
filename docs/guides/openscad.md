@@ -4,10 +4,8 @@ Klippee includes focused editors for Gridfinity, openGrid, and OpenGrid
 Underware components. Each editor opens with its model library, parameters, 3D
 preview, and STL export in one workspace. The OpenGrid Underware editor includes
 the explored Underware 2.0 and Monokini SCAD sets. The Gridfinity editor uses
-the pinned, unmodified bin, Lite bin, and baseplate generators from
-[Gridfinity Rebuilt in OpenSCAD](https://github.com/kennetek/gridfinity-rebuilt-openscad).
-Those generators share a utility and a constants file, which Klippee loads with
-the selected generator.
+the pinned bin, Lite bin, and baseplate generators from
+[Gridfinity Rebuilt in OpenSCAD 2.0](https://github.com/kennetek/gridfinity-rebuilt-openscad/releases/tag/2.0.0).
 The OpenGrid editor uses the supplied `openGrid.scad` generator by
 BlackjackDuck (Andy), replacing Klippee's earlier approximate panel and
 accessory geometry with its real Full, Lite, print-stack, and fill-space

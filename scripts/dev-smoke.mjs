@@ -11,6 +11,31 @@ function assertBinaryStl(stl) {
   assert.ok(triangles > 0 && stl.byteLength === 84 + 50 * triangles, "Expected a nonempty binary STL");
 }
 
+function closedMeshVolume(stl) {
+  assertBinaryStl(stl);
+  const view = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
+  const edges = new Map();
+  let volume = 0;
+  for (let offset = 84; offset < stl.byteLength; offset += 50) {
+    const vertices = Array.from({ length: 3 }, (_, i) => Array.from({ length: 3 }, (_, axis) =>
+      view.getFloat32(offset + 12 + 12 * i + 4 * axis, true)));
+    const [a, b, c] = vertices;
+    const u = b.map((value, axis) => value - a[axis]);
+    const v = c.map((value, axis) => value - a[axis]);
+    const normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    assert.ok(Math.hypot(...normal) > 0, `Gridfinity STL contains a zero-area triangle at ${a}`);
+    volume += a.reduce((sum, value, axis) => sum + value * normal[axis], 0) / 6;
+
+    const ids = vertices.map((vertex) => vertex.join(","));
+    for (let i = 0; i < 3; i += 1) {
+      const key = [ids[i], ids[(i + 1) % 3]].sort().join("|");
+      edges.set(key, (edges.get(key) ?? 0) + 1);
+    }
+  }
+  assert.ok([...edges.values()].every((count) => count === 2), "Every Gridfinity STL edge must join two triangles");
+  return volume;
+}
+
 // Exercise the actual Cloudflare/Vite configuration. The general UI smoke
 // runner intentionally omits the Worker and cannot catch its HTML CSP errors.
 let server;
@@ -56,6 +81,19 @@ try {
 
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
+  await page.addInitScript(() => {
+    if (globalThis.location.pathname !== "/gridfinity") return;
+    globalThis.Worker = class extends globalThis.Worker {
+      postMessage(request, ...args) {
+        if (request.mainFile === "gridfinity-rebuilt-bins.scad" && request.mode === "preview") {
+          this.addEventListener("message", ({ data }) => {
+            if (data.result?.buffer) globalThis.gridfinityPreview = new Uint8Array(data.result.buffer);
+          }, { once: true });
+        }
+        super.postMessage(request, ...args);
+      }
+    };
+  });
   const errors = [];
   let hmrConnections = 0;
   page.on("pageerror", (error) => errors.push(error.message));
@@ -142,6 +180,37 @@ try {
   await page.goto(new URL("/gridfinity", baseUrl).href, { waitUntil: "commit" });
   const selectedBins = page.getByRole("button", { name: "Bins", exact: true, pressed: true });
   await selectedBins.waitFor({ timeout: 60_000 });
+  assert.equal(await page.getByRole("textbox", { name: "Width", exact: true }).inputValue(), "2");
+  assert.equal(await page.getByRole("textbox", { name: "Depth", exact: true }).inputValue(), "1");
+  const labelTab = page.getByRole("combobox", { name: "Label tab", exact: true });
+  assert.equal(await labelTab.inputValue(), "Auto");
+  await panelStatus.waitFor({ timeout: 60_000 });
+  const previewVolume = async () => closedMeshVolume(Uint8Array.from(await page.evaluate(() =>
+    Array.from(globalThis.gridfinityPreview))));
+  const exportVolume = async () => {
+    const stl = page.waitForEvent("download", { timeout: 60_000 });
+    await page.getByRole("button", { name: "Export STL", exact: true }).click();
+    return closedMeshVolume(await readFile(await (await stl).path()));
+  };
+  const autoPreviewVolume = await previewVolume();
+  const autoExportVolume = await exportVolume();
+  await labelTab.selectOption("None");
+  await panelStatus.waitFor({ timeout: 60_000 });
+  assert.ok(autoPreviewVolume > (await previewVolume()) + 100, "Auto must add a label tab to the 2×1 preview");
+  assert.ok(autoExportVolume > (await exportVolume()) + 100, "Auto must add a label tab to the 2×1 exported STL");
+  await labelTab.selectOption("Auto");
+  console.log("ok - Gridfinity 2×1 Auto label tab adds solid geometry to closed preview and export meshes");
+
+  await page.getByRole("textbox", { name: "Height", exact: true }).fill("1.5");
+  await panelStatus.waitFor({ timeout: 60_000 });
+  assert.ok((await exportVolume()) < autoExportVolume, "The shallow 1.5-unit bin must still export");
+  await page.getByRole("button", { name: "Reset parameters", exact: true }).click();
+
+  await page.getByRole("button", { name: "Lite Bins", exact: true }).click();
+  await panelStatus.waitFor({ timeout: 60_000 });
+  assert.ok((await exportVolume()) > 0, "The default Lite Bin STL must enclose a volume");
+  console.log("ok - Gridfinity shallow Bins and default Lite Bins export closed meshes");
+
   await page.getByRole("button", { name: "Labelled Bins", exact: true }).click();
   await page.getByText("3D preview ready", { exact: true }).waitFor({ timeout: 120_000 });
   const download = page.waitForEvent("download", { timeout: 120_000 });

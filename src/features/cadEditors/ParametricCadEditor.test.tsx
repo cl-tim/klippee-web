@@ -85,18 +85,18 @@ describe("focused CAD editors", () => {
     renderWithUi(<ParametricCadEditor kind="gridfinity" />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Gridfinity Editor" })).toBeInTheDocument();
-    expect(screen.getByText("5 pre-loaded SCAD files")).toBeInTheDocument();
-
     await userEvent.click(screen.getByRole("button", { name: "Lite Bins", exact: true }));
     fireEvent.change(screen.getByRole("textbox", { name: /Rows/i }), { target: { value: "3" } });
 
     await screen.findByText(/Preview ready · 100 B/);
     const [payload] = engine.mock.calls.at(-1)!;
-    expect(payload.files.map((file) => file.name)).toEqual([
+    expect(payload.files.map((file) => file.name)).toEqual(expect.arrayContaining([
       "gridfinity-rebuilt-lite.scad",
-      "gridfinity-rebuilt-utility.scad",
-      "gridfinity-constants.scad",
-    ]);
+      "src/core/standard.scad",
+      "src/core/bin.scad",
+      "src/core/tab.scad",
+      "src/external/threads-scad/threads.scad",
+    ]));
     expect(payload.mainFile).toBe("gridfinity-rebuilt-lite.scad");
     expect(payload.parameters).toMatchObject({
       divx: 2,
@@ -105,8 +105,10 @@ describe("focused CAD editors", () => {
       gridy: 2,
       gridz: 6,
       gridz_define: 0,
-      length: 42,
-      style_hole: 0,
+      GRID_DIMENSIONS_MM: [42, 42],
+      magnet_holes: false,
+      screw_holes: false,
+      style_lip: 0,
       style_tab: 1,
     });
   });
@@ -121,11 +123,11 @@ describe("focused CAD editors", () => {
 
     await screen.findByText(/Preview ready · 100 B/);
     const [payload] = engine.mock.calls.at(-1)!;
-    expect(payload.files.map((file) => file.name)).toEqual([
+    expect(payload.files.map((file) => file.name)).toEqual(expect.arrayContaining([
       "gridfinity-rebuilt-baseplate.scad",
-      "gridfinity-rebuilt-utility.scad",
-      "gridfinity-constants.scad",
-    ]);
+      "src/core/gridfinity-baseplate.scad",
+      "src/core/standard.scad",
+    ]));
     expect(payload.mainFile).toBe("gridfinity-rebuilt-baseplate.scad");
     expect(payload.parameters).toMatchObject({
       enable_magnet: false,

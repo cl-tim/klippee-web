@@ -1,12 +1,16 @@
-include <gridfinity-rebuilt-utility.scad>
-
 // ===== INFORMATION ===== //
 /*
- IMPORTANT: rendering will be better for analyzing the model if fast-csg is enabled. As of writing, this feature is only available in the development builds and not the official release of OpenSCAD, but it makes rendering only take a couple seconds, even for comically large bins. Enable it in Edit > Preferences > Features > fast-csg
+ IMPORTANT: rendering will be better in development builds and not the official release of OpenSCAD, but it makes rendering only take a couple seconds, even for comically large bins.
 
 https://github.com/kennetek/gridfinity-rebuilt-openscad
 
 */
+
+include <src/core/standard.scad>
+use <src/core/gridfinity-rebuilt-utility.scad>
+use <src/core/gridfinity-rebuilt-holes.scad>
+use <src/core/bin.scad>
+use <src/core/cutouts.scad>
 
 // ===== PARAMETERS ===== //
 
@@ -16,13 +20,13 @@ $fs = 0.25;
 
 /* [General Settings] */
 // number of bases along x-axis
-gridx = 3;  
-// number of bases along y-axis   
-gridy = 3;  
-// bin height. See bin height information and "gridz_define" below.  
-gridz = 6;   
-// base unit
-length = 42;
+gridx = 3;
+// number of bases along y-axis
+gridy = 3;
+// bin height. See bin height information and "gridz_define" below.
+gridz = 6;
+// Half grid sized bins.  Implies "only corners".
+half_grid = false;
 
 /* [Compartments] */
 // number of X Divisions
@@ -33,61 +37,57 @@ divy = 2;
 /* [Toggles] */
 // snap gridz height to nearest 7mm increment
 enable_zsnap = false;
-// enable upper lip for stacking other bins
-enable_lip = true;
+// how should the top lip act
+style_lip = 0; //[0: Regular lip, 1:remove lip subtractively, 2: remove lip and retain height]
 
 /* [Other] */
-// determine what the variable "gridz" applies to based on your use case
-gridz_define = 0; // [0:gridz is the height of bins in units of 7mm increments - Zack's method,1:gridz is the internal height in millimeters, 2:gridz is the overall external height of the bin in millimeters]
+// How "gridz" is used to calculate height.  Some exclude 7mm/1U base, others exclude ~3.5mm (4.4mm nominal) stacking lip.
+gridz_define = 0; // [0:7mm increments - Excludes Stacking Lip, 1:Internal mm - Excludes Base & Stacking Lip, 2:External mm - Excludes Stacking Lip, 3:External mm]
 // the type of tabs
 style_tab = 1; //[0:Full,1:Auto,2:Left,3:Center,4:Right,5:None]
+// which divisions have tabs
+place_tab = 1; // [0:Everywhere-Normal,1:Top-Left Division]
 
 /* [Base] */
-style_hole = 0; // [0:no holes, 1:magnet holes only, 2: magnet and screw holes - no printable slit, 3: magnet and screw holes - printable slit]
-// number of divisions per 1 unit of base along the X axis. (default 1, only use integers. 0 means automatically guess the right division)
-div_base_x = 0;
-// number of divisions per 1 unit of base along the Y axis. (default 1, only use integers. 0 means automatically guess the right division)
-div_base_y = 0; 
+// thickness of bottom layer
+bottom_layer = 1;
 
+/* [Base Hole Options] */
+// only cut magnet/screw holes at the corners of the bin to save uneccesary print time
+only_corners = false;
+//Use gridfinity refined hole style. Not compatible with magnet_holes!
+refined_holes = false;
+// Base will have holes for 6mm Diameter x 2mm high magnets.
+magnet_holes = true;
+// Base will have holes for M3 screws.
+screw_holes = true;
+// Magnet holes will have crush ribs to hold the magnet.
+crush_ribs = true;
+// Magnet/Screw holes will have a chamfer to ease insertion.
+chamfer_holes = true;
+// Magnet/Screw holes will be printed so supports are not needed.
+printable_hole_top = true;
+
+hole_options = bundle_hole_options(refined_holes, magnet_holes, screw_holes, crush_ribs, chamfer_holes, printable_hole_top);
 
 // ===== IMPLEMENTATION ===== //
 
-// Input all the cutter types in here
-color("tomato")
-gridfinityLite(gridx, gridy, gridz, gridz_define, enable_lip, enable_zsnap, length, div_base_x, div_base_y, style_hole) {
-    cutEqual(n_divx = divx, n_divy = divy, style_tab = style_tab, enable_scoop = false);
-}
+binL = new_bin(
+    grid_size = [gridx, gridy],
+    height_mm = height(gridz, gridz_define, enable_zsnap),
+    include_lip = style_lip == 0,
+    hole_options = hole_options,
+    only_corners = only_corners || half_grid,
+    grid_dimensions = GRID_DIMENSIONS_MM / (half_grid ? 2 : 1),
+    base_thickness = bottom_layer
+);
 
-// ===== CONSTRUCTION ===== //
-
-
-module gridfinityLite(gridx, gridy, gridz, gridz_define, enable_lip, enable_zsnap, length, div_base_x, div_base_y, style_hole) { 
-    difference() {
-        union() {
-            gridfinityInit(gridx, gridy, height(gridz, gridz_define, enable_lip, enable_zsnap), 0, length)
-            children();
-            gridfinityBase(gridx, gridy, length, div_base_x, div_base_y, style_hole);
-        }
-
-        difference() {
-            union() {
-                intersection() {
-                    difference() {
-                        gridfinityBase(gridx, gridy, length, div_base_x, div_base_y, style_hole, -d_wall*2, false);
-                        translate([-gridx*length/2,-gridy*length/2,2*h_base])
-                        cube([gridx*length,gridy*length,1000]);
-                    }
-                    translate([0,0,-1])
-                    rounded_rectangle(gridx*length-0.5005-d_wall*2, gridy*length-0.5005-d_wall*2, 1000, r_f2);
-                }
-                translate([0,0,h_base+d_clear])
-                rounded_rectangle(gridx*length-0.5005-d_wall*2, gridy*length-0.5005-d_wall*2, h_base, r_f2);
-            }
-
-            translate([0,0,-4*h_base])
-            gridfinityInit(gridx, gridy, height(20,0), 0, length)
-            children();
-        }
-
+bin_render(binL){
+    bin_subdivide(binL, [divx, divy]) {
+        cut_compartment_auto(
+            cgs(),
+            style_tab,
+            place_tab != 0
+        );
     }
 }

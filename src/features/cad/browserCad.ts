@@ -6,7 +6,10 @@ export type ScadInput = {
   mainFile: string;
   parameters: Record<string, ScadValue>;
 };
-export type ScadRequest = ScadInput & { mode: "preview" | "export" | "csg" };
+export type ScadRequest = ScadInput & {
+  mode: "preview" | "export" | "csg";
+  repairStlFacets?: boolean;
+};
 export type CadRenderResult = { buffer: ArrayBuffer; duration: number };
 export type PythonRequest =
   | { kind: "flattened"; csg: string; mainFile: string }

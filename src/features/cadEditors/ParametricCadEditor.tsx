@@ -104,7 +104,8 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
     mainFile: model.file,
     parameters: renderParametersFor(model, parameters),
     mode: "preview",
-  }), [library.sourceFiles, model, parameters]);
+    repairStlFacets: kind === "gridfinity",
+  }), [kind, library.sourceFiles, model, parameters]);
   const preview = useCadPreview(labelledBins ? null : request, runScad<CadRenderResult>, model.id);
   const buffer = preview.result?.buffer ?? null;
   const duration = preview.result?.duration;

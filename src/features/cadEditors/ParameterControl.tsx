@@ -1,6 +1,6 @@
 import { Checkbox, NativeSelect, NumberInput, Stack, Text, TextInput } from "@mantine/core";
 import { useId } from "react";
-import { FieldLabel, HelpRow } from "../../components/FieldHelp";
+import { HelpRow } from "../../components/FieldHelp";
 
 export type ParameterControlValue = string | number | boolean;
 
@@ -50,11 +50,13 @@ export function ParameterControl({
       </div>
     );
   }
+  const label = <Text component="label" htmlFor={inputId} fw={600} size="sm">{parameter.label}</Text>;
   return (
     <Stack className="field openscad-parameter-field" gap={6}>
       <div className="openscad-parameter-copy">
-        {parameter.description ? <FieldLabel label={parameter.label} htmlFor={inputId} withinPortal={helpWithinPortal}>{parameter.description}</FieldLabel>
-          : <Text component="label" htmlFor={inputId} fw={600} size="sm">{parameter.label}</Text>}
+        {parameter.description ? (
+          <HelpRow label={parameter.label} help={parameter.description} withinPortal={helpWithinPortal}>{label}</HelpRow>
+        ) : label}
       </div>
       {parameter.type === "select" ? (
         <NativeSelect

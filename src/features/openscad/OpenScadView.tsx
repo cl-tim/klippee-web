@@ -1,7 +1,8 @@
 import { Box, Download, FileAxis3D, FileUp, Gauge, Link2, RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { FieldLabel } from "../../components/FieldHelp";
-import { Accordion, Badge, Button, Group, Menu, NativeSelect, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Badge, Button, Group, Menu, NativeSelect, Stack, Text, TextInput, Title } from "@mantine/core";
+import { FormSections } from "../../components/FormSections";
 import { MoreActions } from "../../components/MoreActions";
 import { useAccountStorage } from "../../app/contexts/useAccountStorage";
 import { formatBytes } from "../../app/format";
@@ -454,29 +455,28 @@ export function OpenScadView() {
         </header>
         <div className="openscad-parameter-scroll">
           {groups.length ? (
-            <Accordion defaultValue={groups.slice(0, 3).map(([group]) => group)} multiple>
-              {groups.map(([group, fields]) => (
-                <Accordion.Item key={group} value={group}>
-                  <Accordion.Control>{group}</Accordion.Control>
-                  <Accordion.Panel>
-                    <Stack gap="sm">
-                      {fields.map((parameter) => (
-                        <ParameterControl
-                          key={parameter.key}
-                          onChange={(value) => {
-                            setParameterValues((current) => ({ ...current, [parameter.key]: value }));
-                            setStatus("");
-                            setError("");
-                          }}
-                          parameter={parameter}
-                          value={parameterValues[parameter.key] ?? parameter.defaultValue}
-                        />
-                      ))}
-                    </Stack>
-                  </Accordion.Panel>
-                </Accordion.Item>
-              ))}
-            </Accordion>
+            <FormSections
+              initialOpenCount={3}
+              sections={groups.map(([title, fields]) => ({
+                title,
+                content: (
+                  <Stack gap="sm">
+                    {fields.map((parameter) => (
+                      <ParameterControl
+                        key={parameter.key}
+                        onChange={(value) => {
+                          setParameterValues((current) => ({ ...current, [parameter.key]: value }));
+                          setStatus("");
+                          setError("");
+                        }}
+                        parameter={parameter}
+                        value={parameterValues[parameter.key] ?? parameter.defaultValue}
+                      />
+                    ))}
+                  </Stack>
+                ),
+              }))}
+            />
           ) : <Text className="empty-state" c="dimmed">No scalar Customizer parameters were detected. You can still edit and render the source.</Text>}
         </div>
         <div className="openscad-license-links">

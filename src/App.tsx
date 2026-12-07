@@ -29,16 +29,10 @@ import { KlippeeProvider } from "./app/contexts/KlippeeProvider";
 import { useAppShellContext } from "./app/contexts/useAppShellContext";
 import { useAccountStorageStatus } from "./app/contexts/useAccountStorage";
 import { usePackageContext } from "./app/contexts/usePackageContext";
+import { usePrinterContext } from "./app/contexts/usePrinterContext";
 import { useAuthSession } from "./app/hooks/useAuthSession";
 import { AuthRequiredPanel, EmptyPanel } from "./components/common";
-import { OrcaWorkspaceView } from "./features/workflows/OrcaWorkspaceView";
-import {
-  AuthPanel,
-  PrinterDetailsModal,
-  PrintersView,
-  RegistryView,
-  SlicerWorkspaceView as KlipperWorkspaceView,
-} from "./features/workflows/WorkflowViews";
+import { AuthPanel } from "./features/workflows/AuthPanel";
 import { createAppQueryClient } from "./app/queryClient";
 import type { Tab } from "./app/types";
 import { UiProvider } from "./app/UiProvider";
@@ -50,6 +44,11 @@ const OpenScadView = lazy(() => import("./features/openscad/OpenScadView").then(
 const ScadToBuild123dView = lazy(() => import("./features/scadConverter/ScadToBuild123dView").then((module) => ({ default: module.ScadToBuild123dView })));
 const LogDiagnosticsView = lazy(() => import("./features/logDiagnostics/LogDiagnosticsView").then((module) => ({ default: module.LogDiagnosticsView })));
 const PublicAssetView = lazy(() => import("./features/workflows/PublicAssetView").then((module) => ({ default: module.PublicAssetView })));
+const PrintersView = lazy(() => import("./features/workflows/PrintersView").then((module) => ({ default: module.PrintersView })));
+const KlipperWorkspaceView = lazy(() => import("./features/workflows/SlicerWorkspaceView").then((module) => ({ default: module.SlicerWorkspaceView })));
+const OrcaWorkspaceView = lazy(() => import("./features/workflows/OrcaWorkspaceView").then((module) => ({ default: module.OrcaWorkspaceView })));
+const RegistryView = lazy(() => import("./features/workflows/RegistryView").then((module) => ({ default: module.RegistryView })));
+const PrinterDetailsModal = lazy(() => import("./features/workflows/PrinterDetailsModal").then((module) => ({ default: module.PrinterDetailsModal })));
 
 const tabIcons = {
   Diagnostics: FileSearch,
@@ -414,21 +413,27 @@ function AppShell() {
           <Route element={<Navigate replace to="/klipper-configs" />} path="*" />
         </Routes>
       </MantineAppShell.Main>
-      <PrinterDetailsModal />
+      <PrinterDetailsOverlay />
     </MantineAppShell>
   );
 }
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { protectedDataPending, protectedTabLocked } = useAppShellContext();
-  if (protectedDataPending) {
-    return (
-      <EmptyPanel
-        title="Loading your workspace"
-      />
-    );
-  }
-  return protectedTabLocked ? <AuthRequiredPanel /> : children;
+  const fallback = <EmptyPanel title="Loading your workspace" />;
+  if (protectedDataPending) return fallback;
+  if (protectedTabLocked) return <AuthRequiredPanel />;
+  return <Suspense fallback={fallback}>{children}</Suspense>;
+}
+
+function PrinterDetailsOverlay() {
+  const { printerDetailsEditorId } = usePrinterContext();
+  if (!printerDetailsEditorId) return null;
+  return (
+    <Suspense fallback={null}>
+      <PrinterDetailsModal />
+    </Suspense>
+  );
 }
 
 function LegacyRegistryRedirect() {
@@ -441,11 +446,13 @@ function RegistryRoute() {
   const { selectPackage } = usePackageContext();
 
   return (
-    <RegistryView
-      onConfigure={(id) => {
-        selectPackage(id);
-        setActiveTab("Setup");
-      }}
-    />
+    <Suspense fallback={<EmptyPanel title="Loading Shared Configs" />}>
+      <RegistryView
+        onConfigure={(id) => {
+          selectPackage(id);
+          setActiveTab("Setup");
+        }}
+      />
+    </Suspense>
   );
 }

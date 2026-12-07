@@ -5,7 +5,7 @@ import {
   RotateCcw,
   Search,
 } from "lucide-react";
-import { Accordion, Badge, Button, Group, NativeSelect, Stack, Text, TextInput, Title, UnstyledButton } from "@mantine/core";
+import { Badge, Button, Group, NativeSelect, Stack, Text, TextInput, Title, UnstyledButton } from "@mantine/core";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { formatBytes } from "../../app/format";
 import { downloadBlob } from "../../rendering";
@@ -22,6 +22,7 @@ import {
 import { ParameterControl } from "./ParameterControl";
 import { GridfinityBinEditor } from "./GridfinityBinEditor";
 import { HelpRow } from "../../components/FieldHelp";
+import { FormSections } from "../../components/FormSections";
 import type { ParameterField, ParameterValue } from "./underwareModels";
 
 type ParameterValues = Record<string, ParameterValue>;
@@ -319,38 +320,26 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
               value={model.id}
             />
           )}
-          <Accordion
+          <FormSections
             key={modelId}
-            className="cad-parameter-sections"
-            classNames={{
-              item: "cad-parameter-section",
-              control: "cad-parameter-section-control",
-              label: "cad-parameter-section-title",
-            }}
-            defaultValue={groups.map((_, index) => `group-${index}`)}
-            multiple
-            order={3}
-          >
-            {groups.map(([group, fields], index) => (
-              <Accordion.Item key={group} value={`group-${index}`}>
-                <Accordion.Control>{group}</Accordion.Control>
-                <Accordion.Panel>
-                  <div className="cad-parameter-fields">
-                    {fields.map((field) => (
-                      <div key={field.key} data-compact={field.type === "number" || undefined}>
-                        <ParameterControl
-                          helpWithinPortal
-                          onChange={(value) => changeParameter(field.key, value)}
-                          parameter={field}
-                          value={parameters[field.key] ?? field.defaultValue}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </Accordion.Panel>
-              </Accordion.Item>
-            ))}
-          </Accordion>
+            sections={groups.map(([title, fields]) => ({
+              title,
+              content: (
+                <div className="cad-parameter-fields">
+                  {fields.map((field) => (
+                    <div key={field.key} data-compact={field.type === "number" || undefined}>
+                      <ParameterControl
+                        helpWithinPortal
+                        onChange={(value) => changeParameter(field.key, value)}
+                        parameter={field}
+                        value={parameters[field.key] ?? field.defaultValue}
+                      />
+                    </div>
+                  ))}
+                </div>
+              ),
+            }))}
+          />
         </div>
         <Text className="cad-fit-warning" c="var(--warning)" size="sm" mx="md" mb="md" mt="auto" p="sm">Fit depends on printer, material, and tolerances. Test a small component first.</Text>
       </aside>

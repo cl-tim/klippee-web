@@ -821,20 +821,12 @@ body.is-resizing-openscad * {
 
 .openscad-parameter-copy {
   display: grid;
-  gap: 3px;
+  align-items: center;
   min-width: 0;
 }
 
-.openscad-parameter-copy strong {
-  font-size: var(--text-secondary);
-}
-
-.openscad-parameter-copy small {
-  color: var(--muted-foreground);
-  font-size: var(--text-secondary);
-  font-weight: 400;
-  line-height: 1.35;
-}
+.openscad-parameter-copy,
+.openscad-toggle-row { min-height: 44px; }
 
 .openscad-toggle-row {
   display: flex;
@@ -1141,10 +1133,7 @@ body.is-resizing-openscad * {
   padding: 6px 18px 18px;
 }
 
-.cad-parameter-sections {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
+.cad-parameter-panel .form-sections {
   container: cad-parameters / inline-size;
 }
 
@@ -8357,32 +8346,40 @@ textarea.orca-field-input { resize: vertical; font-family: var(--font-mono, mono
 
 .mantine-Button-root[data-variant="default"]:not(:disabled):not([data-disabled]) { color: var(--foreground); }
 
-/* Override the unlayered Mantine accordion styles in the CAD parameter pane. */
-.cad-parameter-sections .cad-parameter-section {
+/* Keep the shared section spacing above Mantine's unlayered accordion styles. */
+.form-sections {
+  --form-section-inset: 12px;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.form-sections .form-section {
   min-width: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
 
-.cad-parameter-sections .cad-parameter-section-control {
+.form-sections .form-section-control {
   min-height: 44px;
-  padding-inline: 12px;
+  padding-inline: var(--form-section-inset);
   border-radius: calc(var(--radius) - 1px);
   background: var(--accent-soft);
   color: var(--foreground);
 }
 
-.cad-parameter-sections .cad-parameter-section-control:hover {
+.form-sections .form-section-control:hover {
   background: color-mix(in srgb, var(--accent-soft) 88%, var(--primary));
 }
 
-.cad-parameter-sections .cad-parameter-section-control[data-active] {
+.form-sections .form-section-control[data-active] {
   border-end-start-radius: 0;
   border-end-end-radius: 0;
 }
 
-.cad-parameter-sections .cad-parameter-section-control:focus-visible { outline-offset: -3px; }
-.cad-parameter-sections .cad-parameter-section-title { font-weight: 700; }
+.form-sections .form-section-control:focus-visible { outline-offset: -3px; }
+.form-sections .form-section-title { font-weight: 700; }
+.form-sections .form-section-content { padding: var(--form-section-inset); }
 
 .openscad-viewer-canvas canvas:focus-visible { outline-offset: -3px; }
 

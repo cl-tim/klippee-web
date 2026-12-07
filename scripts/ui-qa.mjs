@@ -45,7 +45,6 @@ const textSourcePaths = {
   slicerWorkspaceView: "src/features/workflows/SlicerWorkspaceView.tsx",
   starterConfigs: "src/starterConfigs.ts",
   webManifest: "public/site.webmanifest",
-  workflowBarrel: "src/features/workflows/WorkflowViews.tsx",
 };
 
 const binarySourcePaths = {
@@ -110,7 +109,6 @@ const {
   socialPreview,
   starterConfigs,
   webManifest,
-  workflowBarrel,
 } = sources;
 
 const failures = [];
@@ -122,7 +120,6 @@ function assert(condition, message) {
 }
 
 const workflowViews = [
-  workflowBarrel,
   authPanel,
   printersView,
   printerDetailsModal,
@@ -183,7 +180,11 @@ assert(
 );
 assert(!appConstants.includes("STL Tools") && !app.includes('/stl-tools'), "Removed STL tools must not remain in navigation or routing");
 assert(app.includes('from "./app/constants"'), "App shell should import shared app constants");
-assert(app.includes('from "./features/workflows/WorkflowViews"'), "Workflow views should live outside App.tsx");
+assert(
+  ["PrintersView", "SlicerWorkspaceView", "OrcaWorkspaceView", "RegistryView"].every((view) =>
+    app.includes(`lazy(() => import("./features/workflows/${view}")`)),
+  "Printer, workspace, and Shared Configs views should load from separate route modules",
+);
 assert(workflowViews.includes("export function SlicerWorkspaceView"), "Slicer workspace view should live in the workflow feature module");
 assert(!app.includes("function WorkflowView"), "Old setup WorkflowView scaffold should stay removed");
 assert(appConstants.includes('Setup: "Klipper Workspace"'), "Setup tab should be labeled Klipper Workspace in the sidebar");

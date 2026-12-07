@@ -399,6 +399,13 @@ async function clickTab(page, label) {
   await settle(page);
 }
 
+async function openOrcaPresetEditor(page) {
+  const open = page.getByRole("button", { name: "Open preset editor", exact: true });
+  const editor = page.getByRole("heading", { name: "Orca Workspace", exact: true });
+  await open.or(editor).first().waitFor({ state: "visible" });
+  if (await open.isVisible()) await open.click();
+}
+
 async function openNavigation(page) {
   const menu = page.getByRole("button", { name: "Open navigation menu", exact: true });
   if (await menu.isVisible()) await menu.click();
@@ -996,7 +1003,7 @@ async function captureAuthenticated(page, state) {
     await runStep(state, label, async () => {
       await clickTab(page, label);
       if (label === "Orca Workspace") {
-        if (await page.getByRole("button", { name: "Open preset editor", exact: true }).count()) await page.getByRole("button", { name: "Open preset editor", exact: true }).click();
+        await openOrcaPresetEditor(page);
         await page.getByRole("button", { name: /Smoke filament preset/ }).click();
         if (await page.getByLabel("Preset name", { exact: true }).inputValue() !== "Smoke filament preset") throw new Error("The selected printer's preset was not loaded");
         await captureOrcaConnection(page, state);
@@ -1018,7 +1025,7 @@ async function captureAuthenticated(page, state) {
   for (const kind of ["machine", "process"]) {
     await runStep(state, `orca-${kind}-preset`, async () => {
       await clickTab(page, "Orca Workspace");
-      if (await page.getByRole("button", { name: "Open preset editor", exact: true }).count()) await page.getByRole("button", { name: "Open preset editor", exact: true }).click();
+      await openOrcaPresetEditor(page);
       await page.getByRole("button", { name: new RegExp(`Smoke ${kind} preset`) }).click();
       if (await page.getByLabel("Preset name", { exact: true }).inputValue() !== `Smoke ${kind} preset`) throw new Error(`The ${kind} preset was not loaded`);
       await snapshot(page, state, `orca-${kind}-preset`);
@@ -1027,7 +1034,7 @@ async function captureAuthenticated(page, state) {
   if (state.viewport === "desktop") {
     await runStep(state, "filament-components", async () => {
       await clickTab(page, "Orca Workspace");
-      if (await page.getByRole("button", { name: "Open preset editor", exact: true }).count()) await page.getByRole("button", { name: "Open preset editor", exact: true }).click();
+      await openOrcaPresetEditor(page);
       await page.getByRole("button", { name: /Smoke filament preset/ }).click();
       await page.getByLabel("Preset name", { exact: true }).filter({ visible: true }).waitFor();
       if (await page.getByLabel("Preset name", { exact: true }).inputValue() !== "Smoke filament preset") throw new Error("Filament fixture was not loaded into the editor");
@@ -1036,7 +1043,7 @@ async function captureAuthenticated(page, state) {
     });
     await runStep(state, "slicer-components", async () => {
       await clickTab(page, "Orca Workspace");
-      if (await page.getByRole("button", { name: "Open preset editor", exact: true }).count()) await page.getByRole("button", { name: "Open preset editor", exact: true }).click();
+      await openOrcaPresetEditor(page);
       await page.getByRole("button", { name: /Smoke machine preset/ }).click();
       if (await page.getByLabel("Preset name", { exact: true }).inputValue() !== "Smoke machine preset") throw new Error("Machine fixture was not loaded into the editor");
       await snapshot(page, state, "slicer-profile-list-component", ".profile-sidebar");

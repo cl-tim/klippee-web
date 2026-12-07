@@ -1,9 +1,12 @@
 import "@testing-library/jest-dom/vitest";
 import "fake-indexeddb/auto";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
 import { fetchState, stubApiRoutes } from "./appTestUtils";
 import { resetAccountStorageForTests } from "../storage";
+
+// Cold route imports are transformed by Vitest before React can mount the view.
+configure({ asyncUtilTimeout: 3000 });
 
 Object.defineProperty(window, "matchMedia", {
   configurable: true,

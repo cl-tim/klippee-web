@@ -51,7 +51,7 @@ describe("App Orca workspace", () => {
 
     render(<App />);
     await userEvent.click(await screen.findByRole("link", { name: "Orca Workspace" }));
-    if (screen.queryByRole("button", { name: "Open preset editor" })) await userEvent.click(screen.getByRole("button", { name: "Open preset editor" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Open preset editor" }));
     await userEvent.click(await screen.findByRole("button", { name: /A filament/ }));
     await userEvent.clear(screen.getByLabelText("Preset name"));
     await userEvent.type(screen.getByLabelText("Preset name"), "A unsaved edit");
@@ -59,7 +59,7 @@ describe("App Orca workspace", () => {
     await userEvent.click(screen.getByRole("link", { name: "Printers" }));
     await userEvent.click(await screen.findByRole("button", { name: /^Printer B/ }));
     await userEvent.click(await screen.findByRole("link", { name: "Orca Workspace" }));
-    if (screen.queryByRole("button", { name: "Open preset editor" })) await userEvent.click(screen.getByRole("button", { name: "Open preset editor" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Open preset editor" }));
 
     expect(await screen.findByRole("heading", { name: "Orca Workspace" })).toBeInTheDocument();
     expect(screen.getByLabelText("Preset name")).toHaveValue("A unsaved edit");
@@ -75,7 +75,7 @@ describe("App Orca workspace", () => {
     await userEvent.click(screen.getByRole("link", { name: "Printers" }));
     await userEvent.click(await screen.findByRole("button", { name: /^Printer A/ }));
     await userEvent.click(await screen.findByRole("link", { name: "Orca Workspace" }));
-    if (screen.queryByRole("button", { name: "Open preset editor" })) await userEvent.click(screen.getByRole("button", { name: "Open preset editor" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Open preset editor" }));
     expect(await screen.findByRole("heading", { name: "Orca Workspace" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /A filament/ }));
     await userEvent.clear(screen.getByLabelText("Preset name"));
@@ -115,7 +115,7 @@ describe("App Orca workspace", () => {
 
     // The Orca Workspace is per-printer: open it for the selected printer.
     await userEvent.click(await screen.findByRole("link", { name: "Orca Workspace" }));
-    if (screen.queryByRole("button", { name: "Open preset editor" })) await userEvent.click(screen.getByRole("button", { name: "Open preset editor" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Open preset editor" }));
 
     // Create a filament preset. The dynamic editor mounts (search box present)
     // even for a fresh, field-less preset.
@@ -154,7 +154,7 @@ describe("App Orca workspace", () => {
 
     render(<App />);
     await userEvent.click(await screen.findByRole("link", { name: "Orca Workspace" }));
-    if (screen.queryByRole("button", { name: "Open preset editor" })) await userEvent.click(screen.getByRole("button", { name: "Open preset editor" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Open preset editor" }));
 
     expect(await screen.findByRole("heading", { name: "Orca Workspace" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "New filament" })).toBeInTheDocument();
@@ -190,7 +190,7 @@ describe("App Orca workspace", () => {
 
     render(<App />);
     await userEvent.click(await screen.findByRole("link", { name: "Orca Workspace" }));
-    if (screen.queryByRole("button", { name: "Open preset editor" })) await userEvent.click(screen.getByRole("button", { name: "Open preset editor" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Open preset editor" }));
     await userEvent.click(await screen.findByRole("button", { name: /PLA fast profile/ }));
 
     // First click only reveals an inline confirmation; nothing is deleted yet.
@@ -268,7 +268,7 @@ describe("App Orca workspace", () => {
 
     render(<App />);
     await userEvent.click(await screen.findByRole("link", { name: "Orca Workspace" }));
-    if (screen.queryByRole("button", { name: "Open preset editor" })) await userEvent.click(screen.getByRole("button", { name: "Open preset editor" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Open preset editor" }));
 
     // The legacy preset (no printerId) is migrated onto the selected printer and
     // shows in its workspace.

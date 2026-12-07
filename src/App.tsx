@@ -213,7 +213,7 @@ function AppShell() {
       <a className="skip-link" href="#main-content">Skip to content</a>
       <MantineAppShell.Header hiddenFrom="sm" px="md">
         <Group justify="space-between" h="100%">
-          <Group gap="sm"><img alt="" src="/logo.png" width={36} height={36} /><Text fw={700}>Klippee</Text></Group>
+          <Group gap="sm"><img alt="" src="/logo.webp" width={36} height={36} /><Text fw={700}>Klippee</Text></Group>
           <ActionIcon
             ref={navigationToggleRef}
             aria-controls="primary-navigation"
@@ -243,7 +243,7 @@ function AppShell() {
         <MantineAppShell.Section grow component={ScrollArea} className="sidebar-main" offsetScrollbars>
           <div className="sidebar-header-row">
             <div className="brand-lockup">
-              <img alt="" className="brand-logo" src="/logo.png" />
+              <img alt="" className="brand-logo" src="/logo.webp" width={36} height={36} />
               <div>
                 <Text fw={700} size="lg">Klippee</Text>
               </div>

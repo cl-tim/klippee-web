@@ -608,7 +608,7 @@ describe("App registry and publishing", () => {
     expect(screen.queryByLabelText("Maximum XY velocity")).not.toBeInTheDocument();
   });
 
-  it("hydrates a catalog summary package's file contents on demand", async () => {
+  it("loads public package files only after opening the package", async () => {
     const summary = {
       description: "Public package",
       files: [{ content: "", path: "printer.cfg", public: true, role: "printer" }],
@@ -633,16 +633,28 @@ describe("App registry and publishing", () => {
         return jsonResponse({});
       });
 
+    setAccountStored("selectedPackageId", summary.id);
+    const detailRequests = () => requested.filter((url) => url.endsWith("/api/packages/pub-1"));
     render(<App />);
 
-    // The catalog summary has no file contents; selecting it triggers a hydration
-    // fetch for the full package by id.
-    await waitFor(() => {
-      expect(requested.some((url) => /\/api\/packages\/pub-1$/.test(url))).toBe(true);
-    });
+    await waitFor(() => expect(requested).toContain("/api/packages"));
+    expect(detailRequests()).toHaveLength(0);
+
+    await userEvent.click(await screen.findByRole("link", { name: "Shared Configs" }));
+    const packageCard = await screen.findByRole("button", { name: /Public One/ });
+    expect(detailRequests()).toHaveLength(0);
+
+    await userEvent.click(packageCard);
+    await waitFor(() => expect(screen.getByLabelText("Source for printer.cfg")).toHaveTextContent("[printer]"));
+    expect(detailRequests()).toHaveLength(1);
+    expect(window.location.pathname).toBe("/packages/pub-1");
+
+    await userEvent.click(screen.getByRole("button", { name: "Shared Configs" }));
+    expect(await screen.findByRole("button", { name: /Public One/ })).toBeInTheDocument();
+    expect(detailRequests()).toHaveLength(1);
   });
 
-  it("hydrates a private package summary's file contents on demand", async () => {
+  it("leaves private package details unloaded on startup", async () => {
     fetchState.user = { avatarUrl: null, displayName: "Tester", id: "u1", providers: [] };
     const summary = {
       description: "Private package",
@@ -657,13 +669,11 @@ describe("App registry and publishing", () => {
       version: "1",
       warnings: [],
     };
-    const full = { ...summary, files: [{ ...summary.files[0], content: "[printer]\n" }] };
     const requested: string[] = [];
 
     stubApiRoutes((url) => {
         requested.push(url);
         if (url.includes("/api/auth/me")) return jsonResponse({ user: fetchState.user });
-        if (/\/api\/private-packages\/[^/?]+$/.test(url)) return jsonResponse({ package: full });
         if (url.includes("/api/private-packages")) return jsonResponse({ packages: [summary] });
         if (url.includes("/api/packages")) return jsonResponse({ packages: [] });
         if (url.includes("/api/printers")) return jsonResponse({ printers: [] });
@@ -674,7 +684,9 @@ describe("App registry and publishing", () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(requested.some((url) => /\/api\/private-packages\/private-1$/.test(url))).toBe(true);
+      expect(requested).toContain("/api/private-packages");
+      expect(requested).toContain("/api/packages");
     });
+    expect(requested).not.toContain("/api/private-packages/private-1");
   });
 });

@@ -9,6 +9,7 @@ import {
 } from "react";
 import { matchPath, useLocation, useNavigate } from "react-router";
 import { cloudFetch } from "./cloudFetch";
+import { loadPackageWithFiles } from "./packageDetails";
 import {
   parseAppStateResponse,
   parseCompanionAssetResponse,
@@ -62,6 +63,7 @@ import {
   declaredPackageVariableValues,
   downloadBlob,
   PackageRenderLimitError,
+  renderFiles,
   unresolvedVariables,
   validateVariables,
   type VariableValues,
@@ -308,7 +310,6 @@ export function useKlippeeApp(authSession: AuthSession) {
     registryTag,
     selectPackage: selectPackageFromCatalog,
     setCatalogStatus,
-    setPackageCatalog,
     setRegistryQuery,
     setRegistryTag,
     upsertPublicPackage,
@@ -326,7 +327,6 @@ export function useKlippeeApp(authSession: AuthSession) {
     registryTags,
     renderLimitExceeded,
     renderedFile,
-    renderedFiles,
     selectedFile,
     selectedPackage,
     variableErrors,
@@ -337,8 +337,6 @@ export function useKlippeeApp(authSession: AuthSession) {
     registryTag,
     selectedFilePath,
     selectedPackageId,
-    setPackageCatalog,
-    setPrivatePackages,
   }, values);
   const {
     companionAssetDraft,
@@ -1312,16 +1310,20 @@ export function useKlippeeApp(authSession: AuthSession) {
       setDownloadState("API unavailable, using local render");
     }
 
-    const unresolved = renderedFiles.flatMap((file) => unresolvedVariables(file.content));
-    if (unresolved.length > 0) {
-      setDownloadState("Rendered files still contain unresolved variables");
-      return;
-    }
-
     setDownloadState("Building zip");
     try {
-      const blob = await createPackageZip(selectedPackage, requestValues);
-      downloadBlob(blob, `${selectedPackage.name}-${selectedPackage.version}.zip`);
+      const visibility = privatePackages.some((pkg) => pkg.id === selectedPackage.id) ? "private" : "public";
+      const pkg = await loadPackageWithFiles(selectedPackage, visibility);
+      if (!pkg) {
+        setDownloadState("Could not load package files");
+        return;
+      }
+      if (renderFiles(pkg.files, requestValues).some((file) => unresolvedVariables(file.content).length > 0)) {
+        setDownloadState("Rendered files still contain unresolved variables");
+        return;
+      }
+      const blob = await createPackageZip(pkg, requestValues);
+      downloadBlob(blob, `${pkg.name}-${pkg.version}.zip`);
       setDownloadState("Downloaded");
     } catch (error) {
       setDownloadState(

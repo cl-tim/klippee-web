@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { matchPath, useLocation } from "react-router";
 import { cloudFetch } from "../cloudFetch";
-import { parsePackageListResponse, parseSharedPackageResponse } from "../responseGuards";
+import { fetchPackageDetails } from "../packageDetails";
+import { parsePackageListResponse } from "../responseGuards";
 import { packages } from "../../data";
 import type { ConfigPackage } from "../../types";
 
@@ -58,10 +59,8 @@ export function usePublicPackageCatalog({
 
   const { data: sharedPackageLoad, isFetching: sharedPackageFetching } = useQuery({
     enabled: Boolean(sharedPackageId),
-    queryFn: async () => {
-      const result = await cloudFetch(`/api/packages/${encodeURIComponent(sharedPackageId ?? "")}`, {
-        validate: parseSharedPackageResponse,
-      });
+    queryFn: async ({ signal }) => {
+      const result = await fetchPackageDetails(sharedPackageId ?? "", "public", signal);
       // Failures become data (package: null + transport status) instead of a
       // thrown error so the status-string mapping below sees them without a
       // retry pass.
@@ -172,7 +171,6 @@ export function usePublicPackageCatalog({
     registryTag,
     selectPackage,
     setCatalogStatus,
-    setPackageCatalog,
     setRegistryQuery,
     setRegistryTag,
     upsertPublicPackage,

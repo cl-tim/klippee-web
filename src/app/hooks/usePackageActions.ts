@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import { cloudFetch } from "../cloudFetch";
+import { loadPackageWithFiles } from "../packageDetails";
 import { parsePublishPackageResponse } from "../responseGuards";
 import {
   buildPrivatePackage,
@@ -126,7 +127,12 @@ export function usePackageActions({
       setPublishStatus("Only your private packages can be published");
       return null;
     }
-    return publishOwnedPackage(selectedPackage, acknowledgeSafetyWarnings);
+    const pkg = await loadPackageWithFiles(selectedPackage, "private");
+    if (!pkg) {
+      setPublishStatus("Could not load package files for review");
+      return null;
+    }
+    return publishOwnedPackage(pkg, acknowledgeSafetyWarnings);
   }
 
   async function publishOwnedPackage(

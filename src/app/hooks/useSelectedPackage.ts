@@ -1,7 +1,6 @@
-import { useEffect, useMemo, type Dispatch, type SetStateAction } from "react";
-import { cloudFetch } from "../cloudFetch";
+import { useMemo } from "react";
 import { packageZipUrl } from "../helpers";
-import { parseSharedPackageResponse } from "../responseGuards";
+import { packageNeedsDetails } from "../packageDetails";
 import type { ConfigPackage } from "../../types";
 import {
   declaredPackageVariableValues,
@@ -18,8 +17,6 @@ type SelectedPackageOptions = {
   registryTag: string;
   selectedFilePath: string;
   selectedPackageId: string;
-  setPackageCatalog: Dispatch<SetStateAction<ConfigPackage[]>>;
-  setPrivatePackages: Dispatch<SetStateAction<ConfigPackage[]>>;
 };
 
 export function useSelectedPackage({
@@ -29,17 +26,12 @@ export function useSelectedPackage({
   registryTag,
   selectedFilePath,
   selectedPackageId,
-  setPackageCatalog,
-  setPrivatePackages,
 }: SelectedPackageOptions, values: VariableValues) {
   const fullPackageCatalog = useMemo(
     () => [...privatePackages, ...packageCatalog.filter((pkg) => !privatePackages.some((local) => local.id === pkg.id))],
     [packageCatalog, privatePackages],
   );
   const selectedPackage = fullPackageCatalog.find((pkg) => pkg.id === selectedPackageId) ?? fullPackageCatalog[0] ?? null;
-  const selectedPackageIsPrivate = Boolean(
-    selectedPackage && privatePackages.some((pkg) => pkg.id === selectedPackage.id),
-  );
   const registryTags = useMemo(
     () => Array.from(new Set(fullPackageCatalog.flatMap((pkg) => pkg.tags))).sort(),
     [fullPackageCatalog],
@@ -93,46 +85,8 @@ export function useSelectedPackage({
     )) ?? [],
     [packageValues, selectedPackage],
   );
-  const browserZipAvailable = Boolean(selectedPackage && !renderedPackage.limitExceeded);
+  const browserZipAvailable = Boolean(selectedPackage && !packageNeedsDetails(selectedPackage) && !renderedPackage.limitExceeded);
   const packageDownloadUrl = packageZipUrl(selectedPackage, packageValues);
-  const selectedPackageNeedsHydration = Boolean(
-    selectedPackage &&
-      selectedPackage.files.length > 0 &&
-      selectedPackage.files.every((file) => file.content === ""),
-  );
-
-  useEffect(() => {
-    if (!selectedPackage || !selectedPackageNeedsHydration) {
-      return undefined;
-    }
-
-    const id = selectedPackage.id;
-    const endpoint = selectedPackageIsPrivate
-      ? `/api/private-packages/${encodeURIComponent(id)}`
-      : `/api/packages/${encodeURIComponent(id)}`;
-    let active = true;
-    void (async () => {
-      const result = await cloudFetch(endpoint, {
-        credentials: selectedPackageIsPrivate ? "include" : "same-origin",
-        validate: parseSharedPackageResponse,
-      });
-      if (!active || !result.ok || !result.data) {
-        return;
-      }
-      const fetched = result.data.package;
-      if (selectedPackageIsPrivate) {
-        setPrivatePackages((current) => current.map((pkg) => (
-          pkg.id === id ? fetched : pkg
-        )));
-      } else {
-        setPackageCatalog((current) => current.map((pkg) => (pkg.id === id ? fetched : pkg)));
-      }
-    })();
-
-    return () => {
-      active = false;
-    };
-  }, [selectedPackage, selectedPackageIsPrivate, selectedPackageNeedsHydration, setPackageCatalog, setPrivatePackages]);
 
   return {
     browserZipAvailable,
@@ -143,7 +97,6 @@ export function useSelectedPackage({
     registryTags,
     renderLimitExceeded: renderedPackage.limitExceeded,
     renderedFile,
-    renderedFiles,
     selectedFile,
     selectedPackage,
     variableErrors,

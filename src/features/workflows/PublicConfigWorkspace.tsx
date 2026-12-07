@@ -109,7 +109,7 @@ export function PublicConfigWorkspace({
               <span>Edit listing</span>
             </WorkflowButton>
           ) : null}
-          <WorkflowButton className="primary-action" onClick={onConfigure} style={{ flex: "0 1 max-content", maxWidth: "100%" }} type="button">
+          <WorkflowButton className="primary-action" disabled={contentsLoading} onClick={onConfigure} style={{ flex: "0 1 max-content", maxWidth: "100%" }} type="button">
             <CheckCircle2 size={18} />
             <span>Configure for a printer</span>
           </WorkflowButton>

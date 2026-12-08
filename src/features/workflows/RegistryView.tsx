@@ -1,5 +1,4 @@
 import { tabLabels } from "../../app/constants";
-import { WorkflowButton } from "./WorkflowControls";
 import { ArrowLeft } from "lucide-react";
 import { Badge, Button, Group, NativeSelect, UnstyledButton } from "@mantine/core";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
@@ -79,10 +78,9 @@ export function RegistryView({ onConfigure }: { onConfigure: (id: string) => voi
     if (!routedPackage) {
       return (
         <div className="panel registry-view">
-          <WorkflowButton className="inline-action public-config-back" onClick={() => void navigate("/shared-configs")} type="button">
-            <ArrowLeft size={16} />
-            <span>Back to Shared Configs</span>
-          </WorkflowButton>
+          <Button component={Link} leftSection={<ArrowLeft aria-hidden="true" size={16} />} to="/shared-configs" variant="default">
+            Back to Shared Configs
+          </Button>
           <div className="empty-state">
             {catalogLoading ? "Loading shared configuration…" : "Shared configuration not found."}
           </div>
@@ -96,7 +94,6 @@ export function RegistryView({ onConfigure }: { onConfigure: (id: string) => voi
         availablePackages={availablePackages}
         canEdit={canEditRoutedPackage}
         key={routedPackage.id}
-        onBack={() => void navigate("/shared-configs")}
         onConfigure={() => onConfigure(routedPackage.id)}
         onUpdateListing={(draft) => updatePublicPackageListing(routedPackage.publicSlug ?? routedPackage.id, draft)}
         pkg={routedPackage}

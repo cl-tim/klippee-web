@@ -2386,52 +2386,8 @@ body.is-resizing-openscad * {
 }
 
 .public-config-workspace-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 18px 20px;
-  border-bottom: 1px solid var(--border);
+  margin-bottom: 0;
   background: var(--panel-raised);
-}
-
-.public-config-workspace > .risk-warning {
-  margin: 12px 20px 0;
-}
-
-.public-config-heading {
-  display: flex;
-  min-width: 0;
-  align-items: flex-start;
-  gap: 16px;
-}
-
-.public-config-heading > div {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.public-config-heading h2 { font-size: 20px; }
-.public-config-heading p {
-  max-width: 900px;
-  margin: 0;
-  color: var(--muted-foreground);
-  font-size: var(--text-secondary);
-  line-height: 1.5;
-}
-
-.public-config-back { flex: 0 0 auto; }
-
-.public-config-actions {
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
 }
 
 .public-config-workspace-body {
@@ -2455,25 +2411,11 @@ body.is-resizing-openscad * {
 }
 
 .public-config-file-panel > header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px;
   border-bottom: 1px solid var(--border);
 }
 
-.public-config-file-panel > header > div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.public-config-file-panel > header strong { font-size: var(--text-secondary); }
-.public-config-file-panel > header > span {
-  color: var(--muted-foreground);
-  font-size: var(--text-secondary);
-}
+.public-config-file-panel > header .section-heading,
+.public-config-info-panel .section-heading { margin-bottom: 0; }
 
 .public-config-file-list {
   display: flex;
@@ -2746,15 +2688,6 @@ body.is-resizing-openscad * {
     min-height: calc(100dvh - 24px);
     border-radius: var(--radius-md);
   }
-  .public-config-workspace-header,
-  .public-config-heading {
-    flex-direction: column;
-  }
-  .public-config-actions {
-    width: 100%;
-    flex-wrap: wrap;
-  }
-  .public-config-actions .primary-action { flex: 1; }
   .public-config-workspace-body {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(480px, 1fr) auto;
@@ -8400,5 +8333,3 @@ textarea.orca-field-input { resize: vertical; font-family: var(--font-mono, mono
     outline-color: Highlight;
   }
 }
-
-.public-config-info-panel h3 { margin: 0; font-size: var(--text-secondary); font-weight: 600; }

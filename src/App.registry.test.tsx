@@ -20,7 +20,8 @@ describe("App registry and publishing", () => {
 
     render(<App />);
 
-    expect(await screen.findByRole("region", { name: "Klipper Cartesian Starter" })).toBeInTheDocument();
+    const detail = await screen.findByRole("region", { name: "Klipper Cartesian Starter" });
+    expect(within(detail).getByRole("heading", { name: "Klipper Cartesian Starter", level: 1 })).toBeInTheDocument();
     const fileNavigation = screen.getByRole("navigation", { name: "Configuration files" });
     expect(screen.getByLabelText("Source for printer.cfg")).toHaveTextContent("[include macros/startup.cfg]");
 
@@ -649,7 +650,8 @@ describe("App registry and publishing", () => {
     expect(detailRequests()).toHaveLength(1);
     expect(window.location.pathname).toBe("/packages/pub-1");
 
-    await userEvent.click(screen.getByRole("button", { name: "Shared Configs" }));
+    const detail = screen.getByRole("region", { name: "Public One" });
+    await userEvent.click(within(detail).getByRole("link", { name: "Shared Configs", exact: true }));
     expect(await screen.findByRole("button", { name: /Public One/ })).toBeInTheDocument();
     expect(detailRequests()).toHaveLength(1);
   });

@@ -1,11 +1,12 @@
 import { WorkflowButton, WorkflowInput, WorkflowTextarea } from "./WorkflowControls";
 import { ArrowLeft, CheckCircle2, Copy, FileCode2, Pencil, Save, X } from "lucide-react";
-import { Badge, UnstyledButton } from "@mantine/core";
+import { Alert, Badge, Box, Button, Text, UnstyledButton } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { useState } from "react";
+import { Link } from "react-router";
 import { formatBytes } from "../../app/format";
 import type { PackageDraft, PublicPackageApprovalStatus } from "../../app/types";
-import { RiskWarning } from "../../components/common";
+import { PageHeader, RiskWarning, SectionHeader } from "../../components/common";
 import { HelpRow } from "../../components/FieldHelp";
 import { TagInput } from "../../components/TagInput";
 import { useCopyFeedback } from "../../lib/useCopyFeedback";
@@ -24,7 +25,6 @@ export function PublicConfigWorkspace({
   approvalStatus,
   availablePackages,
   canEdit,
-  onBack,
   onConfigure,
   onUpdateListing,
   pkg,
@@ -33,7 +33,6 @@ export function PublicConfigWorkspace({
   approvalStatus: PublicPackageApprovalStatus | null;
   availablePackages: ConfigPackage[];
   canEdit: boolean;
-  onBack: () => void;
   onConfigure: () => void;
   onUpdateListing: (draft: PackageDraft) => Promise<boolean>;
   pkg: ConfigPackage;
@@ -85,52 +84,53 @@ export function PublicConfigWorkspace({
       className="public-config-workspace"
       style={stackWorkspacePanels ? { flex: "none", overflow: "visible" } : undefined}
     >
-      <header className="public-config-workspace-header">
-        <div className="public-config-heading">
-          <WorkflowButton className="inline-action public-config-back" onClick={onBack} type="button">
-            <ArrowLeft size={16} />
-            <span>Shared Configs</span>
-          </WorkflowButton>
-          <div>
-            <h2 id="public-config-title">{pkg.title}</h2>
-          </div>
-        </div>
-        <div
-          className="public-config-actions"
-          style={stackWorkspacePanels ? { flex: "0 1 auto", maxWidth: "100%", minWidth: 0, width: "100%" } : undefined}
-        >
-          <WorkflowButton className="inline-action" onClick={copyShareLink} type="button">
-            <Copy size={16} />
-            <span>{shareLinkCopied ? "Copied" : "Copy link"}</span>
-          </WorkflowButton>
-          {canEdit ? (
-            <WorkflowButton className="inline-action" onClick={beginEditing} type="button">
-              <Pencil size={16} />
-              <span>Edit listing</span>
-            </WorkflowButton>
-          ) : null}
-          <WorkflowButton className="primary-action" disabled={contentsLoading} onClick={onConfigure} style={{ flex: "0 1 max-content", maxWidth: "100%" }} type="button">
-            <CheckCircle2 size={18} />
-            <span>Configure for a printer</span>
-          </WorkflowButton>
-        </div>
-      </header>
+      <PageHeader
+        actions={(
+          <>
+            <Button leftSection={<Copy aria-hidden="true" size={16} />} onClick={copyShareLink} variant="default">
+              {shareLinkCopied ? "Copied" : "Copy link"}
+            </Button>
+            {canEdit && (
+              <Button leftSection={<Pencil aria-hidden="true" size={16} />} onClick={beginEditing} variant="default">
+                Edit listing
+              </Button>
+            )}
+            <Button disabled={contentsLoading} leftSection={<CheckCircle2 aria-hidden="true" size={18} />} onClick={onConfigure}>
+              Configure for a printer
+            </Button>
+          </>
+        )}
+        className="public-config-workspace-header"
+        leading={(
+          <Button component={Link} leftSection={<ArrowLeft aria-hidden="true" size={16} />} to="/shared-configs" variant="default">
+            Shared Configs
+          </Button>
+        )}
+        px="lg"
+        py="md"
+        title={pkg.title}
+        titleId="public-config-title"
+      />
 
       {canEdit && approvalStatus?.linked && (!approvalStatus.autoUpdateEnabled || approvalStatus.hasUnpublishedAppliedVersion) ? (
-        <RiskWarning
-          title={approvalStatus.hasUnpublishedAppliedVersion
-            ? "A newer applied configuration is still private"
-            : "Future printer applies stay private"}
-          warnings={[
-            approvalStatus.hasUnpublishedAppliedVersion
-              ? approvalStatus.autoUpdateError ?? "The printer has applied a newer version, but public downloads still use the last published files. Review and republish it or enable automatic updates from this printer's workspace."
-              : "This listing changes only when you explicitly approve and republish from the printer workspace.",
-          ]}
-        />
+        <Box mx="lg" mt="sm">
+          <RiskWarning
+            title={approvalStatus.hasUnpublishedAppliedVersion
+              ? "A newer applied configuration is still private"
+              : "Future printer applies stay private"}
+            warnings={[
+              approvalStatus.hasUnpublishedAppliedVersion
+                ? approvalStatus.autoUpdateError ?? "The printer has applied a newer version, but public downloads still use the last published files. Review and republish it or enable automatic updates from this printer's workspace."
+                : "This listing changes only when you explicitly approve and republish from the printer workspace.",
+            ]}
+          />
+        </Box>
       ) : null}
 
       {canEdit && approvalStatus?.autoUpdateEnabled ? (
-        <p role="status">Automatic updates to Shared Configs are enabled for this printer. Draft edits stay private.</p>
+        <Alert color="teal" mx="lg" my="sm" role="status">
+          Automatic updates to Shared Configs are enabled for this printer. Draft edits stay private.
+        </Alert>
       ) : null}
 
       {editing ? (
@@ -156,12 +156,9 @@ export function PublicConfigWorkspace({
           className="public-config-file-panel"
           style={stackWorkspacePanels ? { maxHeight: 220, borderRight: 0, borderBottom: "1px solid var(--border)" } : undefined}
         >
-          <header>
-            <div>
-              <strong>Configuration Files</strong>
-            </div>
-            <span>{publicFiles.length}</span>
-          </header>
+          <Box component="header" p="sm">
+            <SectionHeader title="Configuration Files" action={<Text c="dimmed" component="span" size="sm">{publicFiles.length}</Text>} />
+          </Box>
           {publicFiles.length ? (
             <nav aria-label="Configuration files" className="public-config-file-list">
               {publicFiles.map((file) => (
@@ -208,7 +205,7 @@ export function PublicConfigWorkspace({
           style={stackWorkspacePanels ? { gridColumn: 1, display: "flex", minHeight: "auto", overflowY: "visible", borderLeft: 0 } : undefined}
         >
           <section>
-            <h3>Package details</h3>
+            <SectionHeader title="Package details" />
             {pkg.description ? <p>{pkg.description}</p> : null}
             <dl className="public-config-meta">
               <div>
@@ -223,7 +220,7 @@ export function PublicConfigWorkspace({
           <LinkedOrcaProfiles configSlug={pkg.publicSlug ?? pkg.id} />
           {pkg.tags.length ? (
             <section>
-              <h3>Tags</h3>
+              <SectionHeader title="Tags" />
               <div className="tag-row">
                 {pkg.tags.map((tag) => <Badge key={tag} variant="light">{tag}</Badge>)}
               </div>
@@ -234,7 +231,7 @@ export function PublicConfigWorkspace({
             warnings={["Community configurations are not tested or endorsed by Klippee. Verify pins, heaters, limits, and macros for your hardware."]}
           />
           <section className="public-config-share">
-            <h3>Share</h3>
+            <SectionHeader title="Share" />
             <code>{shareUrl}</code>
             <WorkflowButton className="inline-action" onClick={copyShareLink} type="button">
               <Copy size={15} />

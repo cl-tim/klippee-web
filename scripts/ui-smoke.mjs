@@ -434,9 +434,28 @@ async function capturePublicDetail(page, state) {
     await clickTab(page, "Shared Configs");
     await page.locator(".package-card").first().click();
     await settle(page, ".public-config-workspace");
+    const detail = page.locator(".public-config-workspace");
+    const back = detail.getByRole("link", { name: "Shared Configs", exact: true });
+    const title = detail.getByRole("heading", { name: "Smoke bench configuration", level: 1 });
+    await title.waitFor();
+    await detail.getByRole("heading", { name: "Orca profiles", level: 2 }).waitFor();
+    const [backBounds, titleBounds] = await Promise.all([back.boundingBox(), title.boundingBox()]);
+    if (!backBounds || !titleBounds) throw new Error("The configuration header is missing its back link or title");
+    if (state.viewport === "desktop" && Math.abs(backBounds.y + backBounds.height / 2 - titleBounds.y - titleBounds.height / 2) > 2) {
+      throw new Error("The desktop configuration title and back link are vertically misaligned");
+    }
+    if (["mobile", "phone-small"].includes(state.viewport) && (titleBounds.y < backBounds.y + backBounds.height || Math.abs(titleBounds.x - backBounds.x) > 2)) {
+      throw new Error("The mobile configuration title and back link should stack on the same left edge");
+    }
+    if (state.persona === "authenticated" && process.env.UI_SMOKE_FEATURE === "public-config") {
+      const status = detail.getByRole("status").filter({ hasText: "Automatic updates to Shared Configs are enabled" });
+      await status.waitFor();
+      const bounds = await status.boundingBox();
+      if (!bounds || Math.abs(backBounds.x - bounds.x) > 2) throw new Error("The automatic updates notice and header have different left insets");
+    }
     await snapshot(page, state, "registry-package-detail");
     await snapshot(page, state, "registry-package-detail-component", ".public-config-workspace");
-    await page.locator(".public-config-back").click();
+    await back.click();
   });
 }
 
@@ -1058,7 +1077,7 @@ async function captureAuthenticated(page, state) {
       await page.locator(".package-card").first().click();
       await settle(page, ".public-config-workspace");
       await snapshot(page, state, "registry-package-detail");
-      await page.locator(".public-config-back").click();
+      await page.locator(".public-config-workspace").getByRole("link", { name: "Shared Configs", exact: true }).click();
     });
     await runStep(state, "log-diagnostics-component", async () => {
       await clickTab(page, "Log Diagnostics");
@@ -1123,7 +1142,7 @@ async function runPersona({ authenticated, baseUrl, persona, registryState, view
   const state = { page, persona, scenario: "startup", viewport: viewport.name };
   attachDiagnostics(page, state);
   try {
-    await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
+    await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 30_000 });
     await settle(page);
     await page.addStyleTag({
       content: "*,*::before,*::after{animation-duration:0s!important;transition-duration:0s!important;caret-color:transparent!important}",
@@ -1210,7 +1229,7 @@ async function main() {
         }
       } else {
         await runPersona({ authenticated: false, baseUrl, persona: "anonymous", viewport });
-        await runPersona({ authenticated: true, baseUrl, persona: "authenticated", viewport });
+        await runPersona({ authenticated: true, baseUrl, persona: "authenticated", registryState: process.env.UI_SMOKE_FEATURE === "public-config" ? "current" : undefined, viewport });
       }
       console.log(`Completed ${viewport.name} (${viewport.width}x${viewport.height})`);
     }));

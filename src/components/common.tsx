@@ -1,4 +1,4 @@
-import { Alert, Button, Code, Flex, Group, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Alert, Button, Code, Flex, Group, Stack, Text, TextInput, Title, type FlexProps } from "@mantine/core";
 import { ChevronDown, Search, TriangleAlert } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { useAppShellContext } from "../app/contexts/useAppShellContext";
@@ -6,16 +6,24 @@ import { cn } from "../lib/utils";
 import { Card, CardContent } from "./ui/card";
 import { HelpRow } from "./FieldHelp";
 
-export function PageHeader({ actions, className, help, title, titleId }: {
-  actions?: ReactNode; className?: string; help?: ReactNode; title: ReactNode; titleId?: string;
-}) {
+export function PageHeader({ actions, className, help, leading, px, py, title, titleId }: {
+  actions?: ReactNode; className?: string; help?: ReactNode; leading?: ReactNode; title: ReactNode; titleId?: string;
+} & Pick<FlexProps, "px" | "py">) {
+  const heading = <Title order={1} id={titleId} style={{ overflowWrap: "anywhere" }}>{title}</Title>;
   return (
-    <Flex component="header" className={cn("page-header", className)} align="flex-start" justify="space-between" gap="lg" wrap="wrap">
-      <Stack className="page-header-copy" gap="xs">
-        {help ? <HelpRow label={typeof title === "string" ? title : "page"} help={help}><Title order={1} id={titleId}>{title}</Title></HelpRow>
-          : <Title order={1} id={titleId}>{title}</Title>}
-      </Stack>
-      {actions ? <Group className="page-header-actions" gap="sm">{actions}</Group> : null}
+    <Flex component="header" className={cn("page-header", className)} align={leading ? "center" : "flex-start"} justify="space-between" gap="lg" px={px} py={py} wrap="wrap">
+      <Flex
+        align={leading ? { base: "flex-start", sm: "center" } : undefined}
+        className="page-header-copy"
+        direction={leading ? { base: "column", sm: "row" } : "column"}
+        gap={leading ? "md" : "xs"}
+        maw="100%"
+        wrap={leading ? "wrap" : undefined}
+      >
+        {leading}
+        {help ? <HelpRow label={typeof title === "string" ? title : "page"} help={help}>{heading}</HelpRow> : heading}
+      </Flex>
+      {actions ? <Group className="page-header-actions" gap="sm" maw="100%">{actions}</Group> : null}
     </Flex>
   );
 }

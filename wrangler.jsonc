@@ -99,10 +99,11 @@
     // can never upload the Worker bundle as a public static asset.
     "directory": "./dist/client",
     "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
+    // Missing assets must stay 404. The Worker serves the app shell for client routes.
+    "not_found_handling": "none",
     // HTML needs a fresh CSP nonce before Cloudflare injects browser checks.
-    // CAD worker scripts pass through the Worker for their own script policy.
-    "run_worker_first": ["/*", "!/assets/*", "!/install/*", "!/cad-runtime/*"]
+    // The Worker caches successful fingerprinted assets and sets the CAD script policy.
+    "run_worker_first": ["/*", "!/install/*"]
   },
   "d1_databases": [
     {

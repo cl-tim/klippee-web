@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 import { unzipSync, zipSync } from "fflate";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const output = join(root, "public", "cad-runtime");
 const cache = join(root, "artifacts", "browser-cad");
+const output = join(cache, "runtime");
 const pyodide = join(root, "node_modules", "pyodide");
 const pyOutput = join(output, "python");
 const manifest = JSON.parse(await readFile(join(root, "src/features/cad/browserCadRuntime.json"), "utf8"));
@@ -59,9 +59,9 @@ await mkdir(pyOutput, { recursive: true });
 await mkdir(cache, { recursive: true });
 const scadArchive = join(cache, "openscad-web.zip");
 for (const name of manifest.pythonPackages) addPackage(name);
+const pyodideFiles = ["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "pyodide-lock.json", "python_stdlib.zip"];
 await Promise.all([
-  ...["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "pyodide-lock.json", "python_stdlib.zip"]
-    .map((name) => copyFile(join(pyodide, name), join(pyOutput, name))),
+  ...pyodideFiles.map((name) => copyFile(join(pyodide, name), join(pyOutput, name))),
   fetchAsset(scadArchive, manifest.openScad.url, manifest.openScad.sha256),
   fetchAsset(join(output, "bosl2.zip"), manifest.scadLibrary.url, manifest.scadLibrary.sha256, bosl2Source),
   ...[...packageNames].map((name) => {
@@ -76,3 +76,26 @@ await Promise.all([
   writeFile(join(output, "openscad.mjs"), scad["openscad.js"]),
   writeFile(join(output, "openscad.wasm"), scad["openscad.wasm"]),
 ]);
+
+// Hash the served bytes, including the filtered archives and bundled Pyodide files.
+const servedFiles = [
+  "openscad.mjs",
+  "openscad.wasm",
+  "bosl2.zip",
+  ...[
+    ...pyodideFiles,
+    ...[...packageNames].map((name) => lock.packages[name].file_name),
+    ...manifest.pythonWheels.map(({ file }) => file),
+  ].map((file) => `python/${file}`),
+].sort();
+const runtimeHash = createHash("sha256");
+for (const file of servedFiles) {
+  runtimeHash.update(`${file}\0${digest(await readFile(join(output, file)))}\n`);
+}
+const runtimeVersion = `v-${runtimeHash.digest("hex").slice(0, 32)}`;
+const publicRuntime = join(root, "public", "cad-runtime", runtimeVersion);
+await mkdir(join(publicRuntime, "python"), { recursive: true });
+await Promise.all(servedFiles.map((file) => copyFile(join(output, file), join(publicRuntime, file))));
+const versionFile = join(cache, "runtime-version.txt");
+await writeFile(`${versionFile}.${process.pid}.tmp`, runtimeVersion);
+await rename(`${versionFile}.${process.pid}.tmp`, versionFile);

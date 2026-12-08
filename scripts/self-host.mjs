@@ -104,7 +104,7 @@ export async function startSelfHost(config, { root = resolve("."), maintenanceIn
       binding: "ASSETS",
       run_worker_first: true,
       routerConfig: { has_user_worker: true },
-      assetConfig: { not_found_handling: "single-page-application" },
+      assetConfig: { not_found_handling: "none" },
     },
     d1Databases: { DB: "klippee-self-hosted" },
     r2Buckets: { BLOBS: "klippee-self-hosted-blobs" },

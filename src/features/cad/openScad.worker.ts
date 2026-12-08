@@ -1,10 +1,11 @@
 import { unzipSync } from "fflate";
 import type { ScadRequest } from "./browserCad";
+import { cadRuntimePath } from "./runtimePath";
 import { cadWorkerReply } from "./workerClient";
 import liberationBold from "../cadEditors/assets/LiberationSans-Bold.ttf?url";
 import liberationRegular from "../cadEditors/assets/LiberationSans-Regular.ttf?url";
 
-const runtimeUrl = new URL(`${import.meta.env.BASE_URL}cad-runtime/`, self.location.origin).href;
+const runtimeUrl = new URL(import.meta.env.BASE_URL + cadRuntimePath, self.location.origin).href;
 const engineUrl = runtimeUrl + "openscad.mjs";
 type FS = {
   mkdir(path: string): void;

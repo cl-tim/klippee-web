@@ -1,5 +1,6 @@
 import type { PyodideInterface } from "pyodide";
 import type { PythonRequest } from "./browserCad";
+import { cadRuntimePath } from "./runtimePath";
 import { cadWorkerReply } from "./workerClient";
 import runtime from "./browserCadRuntime.json";
 import browserCad from "../../../server/browser_cad.py?raw";
@@ -10,7 +11,7 @@ import gridfinityRunner from "../../../server/gridfinity_runner.py?raw";
 import scadConverter from "../../../server/scad_to_build123d.py?raw";
 import liberationBold from "../cadEditors/assets/LiberationSans-Bold.ttf?url";
 
-const indexURL = new URL(`${import.meta.env.BASE_URL}cad-runtime/python/`, self.location.origin).href;
+const indexURL = new URL(import.meta.env.BASE_URL + cadRuntimePath + "python/", self.location.origin).href;
 const entry = indexURL + "pyodide.mjs";
 let interpreter: Promise<PyodideInterface> | undefined;
 let packages: Promise<void> | undefined;

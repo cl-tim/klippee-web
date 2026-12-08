@@ -125,6 +125,11 @@ Pyodide/OpenCascade run in separate browser workers. Their worker responses
 permit WebAssembly compilation through CSP. The app document keeps the normal
 script policy. The native Python environment supports geometry regression tests.
 
+The build puts the CAD runtime under `/cad-runtime/v-<digest>/` and embeds
+that path in both browser workers. The digest covers the served files,
+including the filtered archives. An app-only build can reuse the cached
+runtime. A change to a runtime file produces a new path.
+
 ## Licensing
 
 Klippee is licensed under GPL-2.0-or-later. Browser runtime licensing and source

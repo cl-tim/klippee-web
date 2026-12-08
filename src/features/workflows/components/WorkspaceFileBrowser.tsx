@@ -1,6 +1,5 @@
 import {
   ChevronRight,
-  FileCode2,
   FolderPlus,
   Plus,
   Search,
@@ -8,7 +7,7 @@ import {
 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Tree, type Key, type Selection } from "react-aria-components";
-import { ActionIcon, Button, TextInput } from "@mantine/core";
+import { ActionIcon, Button, Text, TextInput } from "@mantine/core";
 import { Card } from "@/components/ui/card";
 import { usePrinterContext } from "../../../app/contexts/usePrinterContext";
 import { useWorkspaceContext } from "../../../app/contexts/useWorkspaceContext";
@@ -31,7 +30,7 @@ import {
 } from "../workspaceTree";
 import { DeleteConfirmPanel, type PendingWorkspaceDelete } from "./DeleteConfirmPanel";
 import { RenameMovePanel, type PendingWorkspaceMove } from "./RenameMovePanel";
-import { FieldHelp } from "../../../components/FieldHelp";
+import { SectionHeader } from "../../../components/common";
 import { useExpandedFolders } from "./useExpandedFolders";
 import { WorkspaceTreeItem, type WorkspaceTreeTarget } from "./WorkspaceTreeItem";
 
@@ -271,12 +270,12 @@ export function WorkspaceFileBrowser({ onFileSelected }: { onFileSelected?: () =
       className={isDragActive ? "slicer-file-card is-drop-target" : "slicer-file-card"}
       {...dropProps}
     >
-      <div className="file-browser-title">
-        <FileCode2 size={18} />
-        <h3>Configuration Files</h3>
-        <span>{pendingWorkspaceFiles.length}</span>
-        {activeVirtualFolders.length > 0 && <FieldHelp label="Configuration folders">Empty folders are local until a config file is created inside them.</FieldHelp>}
-      </div>
+      <SectionHeader
+        action={<Text c="dimmed" component="span" size="sm">{pendingWorkspaceFiles.length}</Text>}
+        help={activeVirtualFolders.length > 0 ? "Empty folders are local until a config file is created inside them." : undefined}
+        mb={0}
+        title="Configuration Files"
+      />
 
       <div aria-label="Current folder" role="group" className="workspace-breadcrumbs">
         <Button

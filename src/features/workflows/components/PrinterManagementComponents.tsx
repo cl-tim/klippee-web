@@ -1,12 +1,12 @@
 import { HelpRow } from "../../../components/FieldHelp";
 import { Check, FileCode2, Laptop, RefreshCw, Save, Trash2 } from "lucide-react";
-import { ActionIcon, Badge, Button, Group, SegmentedControl, Stack, Text, TextInput, Textarea } from "@mantine/core";
+import { ActionIcon, Badge, Button, Group, Paper, SegmentedControl, Stack, Text, TextInput, Textarea } from "@mantine/core";
 import { useState } from "react";
 import { usePrinterContext } from "../../../app/contexts/usePrinterContext";
 import { formatDate } from "../../../app/format";
 import type { PrinterRecord, SyncTokenRecord } from "../../../app/types";
 import { CommandSnippet } from "../../../components/CommandSnippet";
-import { SectionHeader, StatusBlock } from "../../../components/common";
+import { ActionGroup, SectionHeader, StatusBlock } from "../../../components/common";
 import type { PrinterSetupState } from "../printerManagement";
 import { HlabReleaseDownloads } from "./HlabReleaseDownloads";
 
@@ -292,22 +292,25 @@ export function PrinterDetailHeader({
   tone: "attention" | "muted" | "ready";
 }) {
   return (
-    <header className="printer-detail-header">
-      <div className="printer-detail-title">
-        <h2>{printer.name}</h2>
-        <div className="printer-detail-badges">
+    <Paper component="header" p="md" withBorder>
+      <Stack gap="xs">
+        <SectionHeader
+          action={<ActionGroup>
+            <Button className="primary-action" leftSection={<FileCode2 size={16} />} onClick={onOpenWorkspace}>Open configuration</Button>
+            {showRefresh ? (
+              <Button className="inline-action" leftSection={<RefreshCw size={16} />} onClick={onRefresh} variant="subtle">Refresh cloud status</Button>
+            ) : null}
+          </ActionGroup>}
+          mb={0}
+          title={printer.name}
+        />
+        <Group gap="xs">
           <Badge className={`printer-state-badge is-${tone}`} variant="light">{configLabel}</Badge>
           <Badge className="printer-connection-badge" variant="outline">{connectionLabel}</Badge>
-        </div>
-        <small>{configDetail}</small>
-      </div>
-      <div className="printer-detail-actions">
-        <Button className="primary-action" leftSection={<FileCode2 size={16} />} onClick={onOpenWorkspace}>Open configuration</Button>
-        {showRefresh ? (
-          <Button className="inline-action" leftSection={<RefreshCw size={16} />} onClick={onRefresh} variant="subtle">Refresh cloud status</Button>
-        ) : null}
-      </div>
-    </header>
+        </Group>
+        <Text c="dimmed" size="sm">{configDetail}</Text>
+      </Stack>
+    </Paper>
   );
 }
 

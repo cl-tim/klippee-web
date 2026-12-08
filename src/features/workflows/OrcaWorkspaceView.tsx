@@ -1,7 +1,7 @@
 import { tabLabels } from "../../app/constants";
 import { WorkflowButton, WorkflowInput, WorkflowTextarea } from "./WorkflowControls";
-import { Button, Tabs, UnstyledButton } from "@mantine/core";
-import { HelpRow } from "../../components/FieldHelp";
+import { Button, Stack, Tabs, UnstyledButton } from "@mantine/core";
+import { PageHeader, SectionHeader } from "../../components/common";
 import { FileJson, Plus, Save, Search, Share2, Trash2, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAppShellContext } from "../../app/contexts/useAppShellContext";
@@ -224,18 +224,15 @@ function OrcaWorkspace() {
     );
   }
 
-  if (workspaceView === "setups") return <section aria-label="Orca profile library" style={{ maxWidth: 1200, marginInline: "auto" }}>
-    <OrcaConnectionPanel />
-    <WorkflowButton className="secondary-action" onClick={() => setWorkspaceView("editor")}>Open preset editor</WorkflowButton>
-  </section>;
+  if (workspaceView === "setups") {
+    return <OrcaConnectionPanel onOpenPresetEditor={() => setWorkspaceView("editor")} />;
+  }
 
-  return (
+  const editor = (
     <div className="profile-workspace" style={{ minWidth: 0, width: "100%" }}>
       {/* ── Left sidebar: printer's presets, grouped by type ── */}
       <aside className="profile-sidebar" style={{ minWidth: 0 }}>
-        <div className="profile-sidebar-header">
-          <h1>{tabLabels.Slicer}</h1>
-        </div>
+        <SectionHeader mb={0} title="Presets" />
 
         <input
           accept={ACCEPT}
@@ -312,9 +309,7 @@ function OrcaWorkspace() {
 
       {/* ── Right panel: edit form ── */}
       <div className="profile-edit-panel" style={{ minWidth: 0 }}>
-        <HelpRow label="Preset editor" help="Edit individual presets here. Imported profile backups and saved setups are separate copies and are not changed by this editor.">
-          <WorkflowButton className="secondary-action" onClick={() => setWorkspaceView("setups")}>Back to profile library</WorkflowButton>
-        </HelpRow>
+        <SectionHeader mb={0} title="Preset editor" />
         <div className="profile-edit-header">
           <div className="profile-meta-fields">
             <label className="field">
@@ -542,5 +537,16 @@ function OrcaWorkspace() {
         ) : null}
       </div>
     </div>
+  );
+  return (
+    <Stack gap="md">
+      <PageHeader
+        actions={<Button onClick={() => setWorkspaceView("setups")} variant="default">Back to profile library</Button>}
+        help="Edit individual presets here. Imported profile backups and saved setups remain separate copies."
+        mb={0}
+        title={tabLabels.Slicer}
+      />
+      {editor}
+    </Stack>
   );
 }

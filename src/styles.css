@@ -242,28 +242,6 @@
   align-items: start;
 }
 
-.printers-layout {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 24px;
-  align-items: start;
-  width: min(100%, 1480px);
-  margin-inline: auto;
-}
-
-.printers-layout > .span-all {
-  flex: 1 0 100%;
-}
-
-.printers-layout > .printer-fleet {
-  flex: 1 1 300px;
-  min-width: min(100%, 280px);
-}
-
-.printers-layout > .printer-sync-detail {
-  flex: 999 1 860px;
-}
-
 .help-layout {
   display: grid;
   grid-template-columns: 1fr clamp(240px, 26vw, 320px);
@@ -289,7 +267,7 @@
 .profile-workspace {
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
-  gap: 20px;
+  gap: var(--page-gap);
   min-height: 0;
 }
 
@@ -319,7 +297,6 @@
   .slicer-layout,
   .configure-layout,
   .build-layout,
-  .printers-layout,
   .help-layout {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
@@ -331,9 +308,6 @@
   .workbench { padding: 16px 12px; }
   .slicer-layout { gap: 12px; }
   .slicer-editor { min-height: clamp(360px, 66dvh, 640px); }
-  .slicer-editor-header { gap: 8px; padding: 8px 10px; }
-  .slicer-editor-header-rename { min-width: 0; }
-  .slicer-editor-header .primary-action { flex-shrink: 0; padding: 8px 10px; }
   .file-browser-create input { min-width: 0; width: 100%; }
   .file-browser-create .inline-action { flex-shrink: 0; }
   .package-grid { grid-template-columns: 1fr; }
@@ -1588,19 +1562,6 @@ body.is-resizing-openscad * {
 
 /* ─── Workspace: rename input + editor column ────────────────────────────── */
 
-.slicer-editor-header-rename {
-  width: 100%;
-  min-width: 220px;
-  max-width: 480px;
-  padding: 4px 8px;
-  border: 1px solid var(--primary);
-  border-radius: 4px;
-  background: var(--code-bg);
-  color: var(--foreground);
-  font-family: var(--font-mono);
-  font-size: 1.05rem;
-}
-
 .editor-column {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto auto;
@@ -1942,6 +1903,7 @@ body.is-resizing-openscad * {
   flex-direction: column;
   gap: 3px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .section-heading-copy p {
@@ -2860,7 +2822,6 @@ body.is-resizing-openscad * {
   flex: 1 1 0;
 }
 
-.slicer-compact-bar,
 .slicer-navigation-header {
   display: none;
 }
@@ -2922,41 +2883,6 @@ body.is-resizing-openscad * {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .slicer-compact-bar {
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--card);
-  }
-
-  .slicer-compact-bar > div {
-    display: grid;
-    min-width: 0;
-    gap: 2px;
-  }
-
-  .slicer-compact-bar > div > span {
-    color: var(--muted-foreground);
-    font-size: var(--text-secondary);
-  }
-
-  .slicer-compact-bar > div > strong {
-    overflow: hidden;
-    font-size: var(--text-secondary);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .slicer-compact-bar .inline-action {
-    flex: 0 0 auto;
-    white-space: nowrap;
-  }
-
   .slicer-navigation-header {
     display: flex;
     min-width: 0;
@@ -3001,18 +2927,6 @@ body.is-resizing-openscad * {
 }
 
 @media (max-width: 560px) {
-  .slicer-compact-bar {
-    padding: 9px 10px;
-  }
-
-  .slicer-compact-bar .inline-action {
-    padding-inline: 9px;
-  }
-
-  .slicer-compact-bar .inline-action span {
-    display: none;
-  }
-
   .slicer-workspace-main > .slicer-editor {
     min-height: clamp(360px, 66dvh, 640px);
     height: clamp(360px, 66dvh, 640px);
@@ -3498,33 +3412,11 @@ body.is-resizing-openscad * {
 .slicer-editor.is-drop-target { border-color: var(--primary); }
 
 .slicer-editor-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
   border-bottom: 1px solid var(--border);
   background: var(--panel-raised);
   flex-shrink: 0;
 }
 
-.slicer-editor-header-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex: 1;
-}
-.slicer-editor-header-title h2 {
-  font-size: var(--text-secondary);
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--foreground);
-}
-
-.slicer-editor-header-actions,
 .editor-variable-builder-actions {
   display: flex;
   align-items: center;
@@ -3532,9 +3424,6 @@ body.is-resizing-openscad * {
   flex: 0 0 auto;
 }
 
-.slicer-editor-header-actions .needs-selection {
-  color: var(--muted-foreground);
-}
 
 .editor-variable-builder {
   display: grid;
@@ -3626,16 +3515,6 @@ body.is-resizing-openscad * {
 }
 
 /* ─── File browser ───────────────────────────────────────────────────────── */
-
-.file-browser-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--text-secondary);
-  font-weight: 600;
-}
-.file-browser-title svg { color: var(--muted-foreground); flex-shrink: 0; }
-.file-browser-title span { margin-left: auto; color: var(--muted-foreground); font-size: var(--text-secondary); font-weight: 400; }
 
 .file-browser-toolbar {
   display: flex;
@@ -5144,8 +5023,7 @@ body.is-resizing-openscad * {
 .printer-management-shell {
   display: grid;
   grid-template-columns: minmax(250px, 300px) minmax(0, 1fr);
-  gap: 20px;
-  flex: 1 0 100%;
+  gap: var(--page-gap);
   min-width: 0;
 }
 
@@ -5154,33 +5032,14 @@ body.is-resizing-openscad * {
   top: 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--page-gap);
   min-width: 0;
   max-height: calc(100dvh - 32px);
-  padding: 12px;
+  padding: var(--page-gap);
   overflow: auto;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-}
-
-.printer-fleet-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 2px 2px 6px;
-}
-
-.printer-fleet-heading h3 {
-  margin: 0;
-  font-size: var(--text-secondary);
-}
-
-.printer-fleet-heading p {
-  margin: 3px 0 0;
-  color: var(--muted-foreground);
-  font-size: var(--text-secondary);
 }
 
 .printer-fleet-list {
@@ -5300,52 +5159,6 @@ body.is-resizing-openscad * {
 
 .printer-fleet-empty strong { color: var(--foreground); font-size: var(--text-secondary); }
 .printer-fleet-empty span { max-width: 24ch; font-size: var(--text-secondary); line-height: 1.4; }
-
-.printer-detail-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 18px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-}
-
-.printer-detail-title {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.printer-detail-title h2 {
-  margin: 0;
-  font-size: clamp(20px, 1.7vw, 25px);
-  line-height: 1.15;
-}
-
-.printer-detail-title > p,
-.printer-detail-title > small {
-  color: var(--muted-foreground);
-  line-height: 1.45;
-}
-
-.printer-detail-title > p { font-size: var(--text-secondary); }
-.printer-detail-title > small { margin-top: 3px; font-size: var(--text-secondary); }
-
-.printer-detail-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 7px;
-}
-
-.printer-detail-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-}
 
 .printer-detail-empty,
 .printer-detail-loading {
@@ -5647,20 +5460,14 @@ body.is-resizing-openscad * {
 }
 
 @media (max-width: 760px) {
-  .printer-detail-header,
   .printer-config-summary,
   .printer-onboarding-card {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .printer-detail-header,
   .printer-config-summary {
     display: flex;
-  }
-
-  .printer-detail-actions {
-    justify-content: flex-start;
   }
 
   .printer-onboarding-card,
@@ -5689,15 +5496,9 @@ body.is-resizing-openscad * {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .printer-detail-header,
   .printer-config-summary,
   .printer-onboarding-card {
     padding: 14px;
-  }
-
-  .printer-detail-actions > button {
-    justify-content: center;
-    width: 100%;
   }
 
   .printer-management-tabs {
@@ -5803,7 +5604,7 @@ body.is-resizing-openscad * {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  padding: 16px;
+  padding: var(--page-gap);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -5811,8 +5612,6 @@ body.is-resizing-openscad * {
   position: sticky;
   top: 0;
 }
-
-.profile-sidebar-header { display: flex; flex-direction: column; gap: 4px; }
 
 .profile-new-button {
   display: flex;
@@ -6032,10 +5831,10 @@ textarea.orca-field-input { resize: vertical; font-family: var(--font-mono, mono
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  padding: 20px;
+  padding: var(--page-gap);
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--page-gap);
 }
 
 .profile-edit-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
@@ -6095,10 +5894,6 @@ textarea.orca-field-input { resize: vertical; font-family: var(--font-mono, mono
 @media (max-width: 560px) {
   .profile-sidebar {
     position: static;
-  }
-
-  .profile-edit-panel {
-    padding: 16px;
   }
 
   .profile-edit-header,
@@ -7922,8 +7717,6 @@ textarea.orca-field-input { resize: vertical; font-family: var(--font-mono, mono
 @media (max-width: 980px) {
   .editor-variable-builder { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
   .editor-variable-builder-actions { justify-content: flex-end; padding-top: 0; }
-  .slicer-editor-header { align-items: flex-start; }
-  .slicer-editor-header-actions { flex-wrap: wrap; justify-content: flex-end; }
   .workspace-sync-bar { grid-template-columns: minmax(0, 1fr); }
   .workspace-autosave-status { grid-column: 1 / -1; }
   .workspace-sync-hint { grid-column: 1 / -1; }
@@ -8171,12 +7964,6 @@ textarea.orca-field-input { resize: vertical; font-family: var(--font-mono, mono
 }
 
 .orca-profile-tabs { container: orca-tabs / inline-size; }
-
-@container (max-width: 600px) {
-  .printer-detail-header { flex-direction: column; align-items: stretch; }
-  .printer-detail-actions { justify-content: flex-start; }
-  .printer-detail-actions > button { flex: 1 1 200px; }
-}
 
 @container orca-tabs (max-width: 560px) {
   .orca-profile-tabs > .mantine-Tabs-list {

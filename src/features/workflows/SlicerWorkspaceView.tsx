@@ -1,13 +1,15 @@
 import { Clock3, Download, PanelLeftOpen, Printer } from "lucide-react";
-import { Button, Drawer, Title } from "@mantine/core";
+import { Button, Drawer, Stack, Title } from "@mantine/core";
 import { Card } from "@/components/ui/card";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useMediaQuery } from "@mantine/hooks";
+import { tabLabels } from "../../app/constants";
 import { useAppShellContext } from "../../app/contexts/useAppShellContext";
 import { usePrinterContext } from "../../app/contexts/usePrinterContext";
 import { useRepositoryContext } from "../../app/contexts/useRepositoryContext";
 import { useWorkspaceContext } from "../../app/contexts/useWorkspaceContext";
+import { PageHeader } from "../../components/common";
 import { ConfigImportConfirmModal } from "./components/ConfigImportConfirmModal";
 import { PrinterCard } from "./components/PrinterCard";
 import { RegistryPublisherModal } from "./components/RegistryPublisherModal";
@@ -30,6 +32,24 @@ export function SlicerWorkspaceView() {
     setNavigatorOpen(false);
   }
 
+  const heading = (
+    <PageHeader
+      actions={selectedPrinter && compactNavigation ? (
+        <Button
+          aria-controls="slicer-workspace-navigation"
+          aria-expanded={navigatorOpen}
+          leftSection={<PanelLeftOpen size={17} />}
+          onClick={() => setNavigatorOpen(true)}
+          variant="default"
+        >
+          Files &amp; printer
+        </Button>
+      ) : undefined}
+      mb={0}
+      title={tabLabels.Setup}
+    />
+  );
+
   const navigationContents = (
     <WorkspaceNavigationContents
       historyCount={history.length}
@@ -43,17 +63,18 @@ export function SlicerWorkspaceView() {
 
   if (!selectedPrinter) {
     return (
-      <Card className="panel workspace-printer-required grid place-content-center justify-items-center px-6">
-        <div className="workspace-printer-required-icon"><Printer size={24} /></div>
-        <div>
+      <Stack gap="md">
+        {heading}
+        <Card className="panel workspace-printer-required grid place-content-center justify-items-center px-6">
+          <div className="workspace-printer-required-icon"><Printer size={24} /></div>
           <Title order={2}>Choose a printer for this workspace</Title>
-        </div>
-        <Button className="primary-action" onClick={() => setActiveTab("Printers")}>Open Printers</Button>
-      </Card>
+          <Button className="primary-action" onClick={() => setActiveTab("Printers")}>Open Printers</Button>
+        </Card>
+      </Stack>
     );
   }
 
-  return (
+  const workspace = (
     <div className="panel slicer-layout">
       {compactNavigation ? (
         <Drawer
@@ -80,23 +101,6 @@ export function SlicerWorkspaceView() {
       )}
 
       <section aria-label="Configuration editor" className="slicer-workspace-main">
-        <section aria-label="Workspace context" className="slicer-compact-bar">
-          <div>
-            <span>Current configuration</span>
-            <strong title={workspaceFilePath}>{workspaceFilePath || "No config file selected"}</strong>
-          </div>
-          <Button
-            aria-label="Files & printer"
-            aria-controls="slicer-workspace-navigation"
-            aria-expanded={navigatorOpen}
-            className="inline-action"
-            onClick={() => setNavigatorOpen(true)}
-            variant="subtle"
-          >
-            <PanelLeftOpen size={17} />
-            <span>Files &amp; printer</span>
-          </Button>
-        </section>
         <WorkspaceEditor key={workspaceFilePath} onOpenPublisher={() => setPublisherOpen(true)} />
       </section>
 
@@ -104,6 +108,12 @@ export function SlicerWorkspaceView() {
       <RegistryPublisherModal onClose={() => setPublisherOpen(false)} open={publisherOpen} />
       {recoveryOpen && <WorkspaceRecoveryModal key={selectedPrinter.id} onClose={() => setRecoveryOpen(false)} open />}
     </div>
+  );
+  return (
+    <Stack gap="md" flex={1} mih={0}>
+      {heading}
+      {workspace}
+    </Stack>
   );
 }
 

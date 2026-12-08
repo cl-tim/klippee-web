@@ -9,7 +9,7 @@ import { HelpRow } from "./FieldHelp";
 export function PageHeader({ actions, className, help, leading, mb, px, py, title, titleId }: {
   actions?: ReactNode; className?: string; help?: ReactNode; leading?: ReactNode; title: ReactNode; titleId?: string;
 } & Pick<FlexProps, "mb" | "px" | "py">) {
-  const heading = <Title order={1} id={titleId} style={{ overflowWrap: "anywhere" }}>{title}</Title>;
+  const heading = <Title order={1} id={titleId} mih={44} style={{ alignContent: "center", overflowWrap: "anywhere" }}>{title}</Title>;
   return (
     <Flex component="header" className={cn("page-header", className)} align={leading ? { base: "stretch", sm: "center" } : "flex-start"} justify="space-between" gap="lg" mb={mb} px={px} py={py} wrap="wrap">
       <Flex
@@ -28,11 +28,11 @@ export function PageHeader({ actions, className, help, leading, mb, px, py, titl
   );
 }
 
-export function SectionHeader({ action, className, help, title }: {
+export function SectionHeader({ action, className, help, mb, title }: {
   action?: ReactNode; className?: string; help?: ReactNode; title: ReactNode;
-}) {
+} & Pick<FlexProps, "mb">) {
   return (
-    <Group className={cn("section-heading", className)} justify="space-between" gap="md" wrap="wrap">
+    <Group className={cn("section-heading", className)} justify="space-between" gap="md" mb={mb} wrap="wrap">
       <Stack className="section-heading-copy" gap={4}>
         {help ? <HelpRow label={typeof title === "string" ? title : "section"} help={help}><Title order={2} size="h3">{title}</Title></HelpRow>
           : <Title order={2} size="h3">{title}</Title>}

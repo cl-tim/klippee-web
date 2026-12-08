@@ -19,7 +19,7 @@ type OrcaDevice = { id: string; createdAt: string; lastUsedAt: string; uploadsEn
 
 type Grant = { id: string; code: string; expiresAt: string; mode: "library" | "setup" | "restore" };
 
-export function OrcaConnectionPanel() {
+export function OrcaConnectionPanel({ onOpenPresetEditor }: { onOpenPresetEditor?: () => void }) {
   const { authUser } = useAppShellContext();
   const { printers } = usePrinterContext();
   const [library, setLibrary] = useState<OrcaLibrarySummary | null>(null);
@@ -129,9 +129,8 @@ export function OrcaConnectionPanel() {
       : profile.tags.nozzleSizes.includes(nozzleFilter) || profile.tags.nozzleScope === "unrestricted"))
     && `${profile.displayName} ${profile.name} ${profile.tagLabels.join(" ")} ${printers.filter(printer => profile.printerIds.includes(printer.id)).map(printer => printer.name).join(" ")}`
       .toLowerCase().includes(query.trim().toLowerCase()));
-  return <Paper withBorder p="md" mb="md"><Stack gap="lg">
+  const profileLibrary = <Paper aria-label="Orca profile library" component="section" maw={1200} p="md" withBorder><Stack gap="lg">
     {publishing && <OrcaProfilePublisher profileId={publishing} onClose={() => setPublishing(null)} onPublished={() => void refresh()} />}
-    <PageHeader title={tabLabels.Slicer} help="Back up and recover presets from the Klippee tab in OrcaSlicer." actions={<Button variant={devices.length ? "default" : "filled"} disabled={!authUser || busy || !!grant} onClick={() => void connect("restore")}>{devices.length ? "Connect another Orca installation" : "Connect OrcaSlicer"}</Button>} />
     {!grant && !status && <Text size="sm">{devices.some((device) => device.uploadsEnabled)
       ? "For your next backup, open Klippee in OrcaSlicer and choose Back up to Klippee."
       : devices.length ? "Open Connected Orca installations and turn on Allow backups for your installation."
@@ -216,4 +215,21 @@ export function OrcaConnectionPanel() {
         </Stack></details></Paper>)}
     </Stack></details>
   </Stack></Paper>;
+
+  return (
+    <Stack gap="md">
+      <PageHeader
+        actions={<>
+          <Button variant={devices.length ? "default" : "filled"} disabled={!authUser || busy || !!grant} onClick={() => void connect("restore")}>
+            {devices.length ? "Connect another Orca installation" : "Connect OrcaSlicer"}
+          </Button>
+          {onOpenPresetEditor && <Button onClick={onOpenPresetEditor} variant="default">Open preset editor</Button>}
+        </>}
+        help="Back up and recover presets from the Klippee tab in OrcaSlicer."
+        mb={0}
+        title={tabLabels.Slicer}
+      />
+      {profileLibrary}
+    </Stack>
+  );
 }

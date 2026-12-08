@@ -401,7 +401,7 @@ async function clickTab(page, label) {
 
 async function openOrcaPresetEditor(page) {
   const open = page.getByRole("button", { name: "Open preset editor", exact: true });
-  const editor = page.getByRole("heading", { name: "Orca Workspace", exact: true });
+  const editor = page.getByRole("button", { name: "Back to profile library", exact: true });
   await open.or(editor).first().waitFor({ state: "visible" });
   if (await open.isVisible()) await open.click();
 }
@@ -862,6 +862,67 @@ async function captureToolRoutes(page, state) {
   }
 }
 
+async function captureWorkspaceLayout(page, state) {
+  let reference;
+  for (const [name, title, bodySelector] of [
+    ["printers", "Printers", ".printer-management-shell"],
+    ["klipper-workspace", "Klipper Workspace", ".slicer-layout"],
+    ["orca-library", "Orca Workspace", "[aria-label='Orca profile library']"],
+    ["orca-editor", "Orca Workspace", ".profile-workspace"],
+  ]) {
+    await runStep(state, `${name}-layout`, async () => {
+      if (name === "orca-editor") {
+        await openOrcaPresetEditor(page);
+      } else {
+        await clickTab(page, title);
+      }
+      const header = page.locator("header.page-header");
+      const heading = header.getByRole("heading", { name: title, exact: true, level: 1 });
+      await heading.waitFor();
+      const body = page.locator(bodySelector);
+      await body.waitFor();
+      const [titleBox, headerBox, bodyBox] = await Promise.all([heading.boundingBox(), header.boundingBox(), body.boundingBox()]);
+      if (!titleBox || !headerBox || !bodyBox) throw new Error(`${name} is missing its header or content`);
+      if (Math.abs(titleBox.x - bodyBox.x) > 1 || Math.abs(bodyBox.y - headerBox.y - headerBox.height - 16) > 1) {
+        throw new Error(`${name} does not align its page title and content with a 16px gap: ${JSON.stringify({ titleBox, headerBox, bodyBox })}`);
+      }
+      reference ??= titleBox;
+      if (Math.abs(reference.x - titleBox.x) > 1 || Math.abs(reference.y - titleBox.y) > 1) {
+        throw new Error(`${name} title shifts from the Printers title position: ${JSON.stringify({ reference, titleBox })}`);
+      }
+      await snapshot(page, state, `${name}-layout`);
+
+      if (name === "klipper-workspace") {
+        const editor = body.getByRole("region", { name: "Configuration editor" });
+        const filename = editor.getByRole("heading", { name: "printer.cfg", exact: true, level: 2 });
+        await filename.waitFor();
+        if (await filename.evaluate((element) => element.scrollWidth > element.clientWidth + 1)) {
+          throw new Error("The Klipper editor clips the selected filename");
+        }
+        await editor.getByRole("button", { name: "Rename printer.cfg", exact: true }).click();
+        const rename = editor.getByRole("textbox", { name: "Rename printer.cfg" });
+        await rename.waitFor();
+        await rename.press("Escape");
+        await rename.waitFor({ state: "hidden" });
+        const files = header.getByRole("button", { name: "Files & printer" });
+        if (await files.isVisible()) {
+          await files.click();
+          const drawer = page.getByRole("dialog", { name: "Files & printer" });
+          await drawer.getByRole("heading", { name: "Configuration Files" }).waitFor();
+          await page.keyboard.press("Escape");
+          await drawer.waitFor({ state: "hidden" });
+        } else {
+          await body.getByRole("heading", { name: "Configuration Files" }).waitFor();
+        }
+      }
+      if (name === "orca-editor") {
+        await header.getByRole("button", { name: "Back to profile library" }).click();
+        await header.getByRole("button", { name: "Open preset editor" }).waitFor();
+      }
+    });
+  }
+}
+
 async function captureWorkspace(page, state) {
   await runStep(state, "klipper-workspace", async () => {
     await clickTab(page, "Klipper Workspace");
@@ -1208,6 +1269,9 @@ async function runPersona({ authenticated, baseUrl, persona, registryState, view
     else if (process.env.UI_SMOKE_FEATURE === "orca") await captureOrcaConnection(page, state, authenticated);
     else if (process.env.UI_SMOKE_FEATURE === "account") await captureAccount(page, state, authenticated);
     else if (process.env.UI_SMOKE_FEATURE === "shared-configs") await captureSharedConfigsLayout(page, state);
+    else if (process.env.UI_SMOKE_FEATURE === "workspace-layout") {
+      if (authenticated) await captureWorkspaceLayout(page, state);
+    }
     else if (process.env.UI_SMOKE_FEATURE === "diagnostics") await capturePopulatedDiagnostics(page, state);
     else if (process.env.UI_SMOKE_FEATURE === "workspace" && authenticated) await captureWorkspace(page, state);
     else if (["workspace", "public-config"].includes(process.env.UI_SMOKE_FEATURE)) await capturePublicDetail(page, state);

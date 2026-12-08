@@ -1,15 +1,17 @@
 import { PackageOpen, Pencil } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
-import { ActionIcon, Button, TextInput, Title } from "@mantine/core";
+import { ActionIcon, Box, Button, Stack, TextInput } from "@mantine/core";
 import { Card } from "@/components/ui/card";
 import { usePackageContext } from "../../../app/contexts/usePackageContext";
 import { useRepositoryContext } from "../../../app/contexts/useRepositoryContext";
 import { useWorkspaceContext } from "../../../app/contexts/useWorkspaceContext";
 import { normalizeWorkspacePath } from "../../../app/helpers";
 import { useFileDrop } from "../../../lib/useFileDrop";
+import { cn } from "../../../lib/utils";
 import type { EditorValueSelection } from "../../../types";
 import { planWorkspaceMove } from "../workspaceTree";
 import { FieldHelp } from "../../../components/FieldHelp";
+import { ActionGroup, SectionHeader } from "../../../components/common";
 import { WorkspaceConflictReview } from "./WorkspaceConflictReview";
 
 const KlipperEditor = lazy(() => import("../../../KlipperEditor").then((module) => ({ default: module.KlipperEditor })));
@@ -114,53 +116,55 @@ export function WorkspaceEditor({ onOpenPublisher }: { onOpenPublisher: () => vo
 
   return (
     <Card
-      className={isDragActive ? "slicer-editor is-drop-target" : "slicer-editor"}
+      className={cn("slicer-editor", "py-0", isDragActive && "is-drop-target")}
       {...dropProps}
     >
-      <header className="slicer-editor-header">
-        <div className="slicer-editor-header-title">
-          {renamingHeader ? (
-            <TextInput
-              aria-label={`Rename ${workspaceFilePath}`}
-              aria-invalid={headerRenameError ? true : undefined}
-              autoFocus
-              className="slicer-editor-header-rename"
-              onBlur={commitHeaderRename}
-              onChange={(event) => {
-                setRenameHeaderPath(event.target.value);
-                setHeaderRenameError("");
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  commitHeaderRename();
-                }
-                if (event.key === "Escape") {
-                  event.preventDefault();
-                  cancelHeaderRename();
-                }
-              }}
-              value={renameHeaderPath}
-            />
-          ) : (
-            <Title order={2}>{workspaceFilePath || "No config file selected"}</Title>
-          )}
-          {workspaceFilePath && !renamingHeader ? (
-            <ActionIcon
-              aria-label={`Rename ${workspaceFilePath}`}
-              className="icon-button"
-              onClick={beginHeaderRename}
-              size={44}
-              variant="subtle"
-            >
-              <Pencil size={16} />
-            </ActionIcon>
-          ) : null}
-        </div>
-        <div className="slicer-editor-header-actions">
-          <Button className="inline-action workspace-publish-action" leftSection={<PackageOpen size={16} />} onClick={onOpenPublisher} variant="subtle">Publish to Shared Configs</Button>
-        </div>
-      </header>
+      <Stack className="slicer-editor-header" component="header" gap="xs" p="md">
+        <SectionHeader
+          action={<ActionGroup>
+            {workspaceFilePath && !renamingHeader ? (
+              <ActionIcon
+                aria-label={`Rename ${workspaceFilePath}`}
+                onClick={beginHeaderRename}
+                size={44}
+                variant="subtle"
+              >
+                <Pencil size={16} />
+              </ActionIcon>
+            ) : null}
+            <Button aria-label="Publish to Shared Configs" leftSection={<PackageOpen size={16} />} onClick={onOpenPublisher} variant="subtle">
+              <Box component="span" hiddenFrom="sm">Publish</Box>
+              <Box component="span" visibleFrom="sm">Publish to Shared Configs</Box>
+            </Button>
+          </ActionGroup>}
+          mb={0}
+          title={workspaceFilePath || "No config file selected"}
+        />
+        {renamingHeader && (
+          <TextInput
+            aria-label={`Rename ${workspaceFilePath}`}
+            aria-invalid={headerRenameError ? true : undefined}
+            autoFocus
+            maw={480}
+            onBlur={commitHeaderRename}
+            onChange={(event) => {
+              setRenameHeaderPath(event.target.value);
+              setHeaderRenameError("");
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                commitHeaderRename();
+              }
+              if (event.key === "Escape") {
+                event.preventDefault();
+                cancelHeaderRename();
+              }
+            }}
+            value={renameHeaderPath}
+          />
+        )}
+      </Stack>
       {headerRenameError ? (
         <div className="workspace-operation-panel">
           <p className="workspace-operation-error" role="alert">{headerRenameError}</p>

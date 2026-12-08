@@ -1,11 +1,11 @@
 import { tabLabels } from "../../app/constants";
 import { LoaderCircle, Plus, Printer, RefreshCw } from "lucide-react";
-import { Badge, Button, Group, Stack, Text, UnstyledButton } from "@mantine/core";
+import { Badge, Button, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { usePrinterContext } from "../../app/contexts/usePrinterContext";
 import { formatDate } from "../../app/format";
-import { PageHeader } from "../../components/common";
+import { PageHeader, SectionHeader } from "../../components/common";
 import { PrinterSyncPanel } from "./PrinterSyncPanel";
 import { PrinterPickerModal } from "./components/PrinterPickerModal";
 import { SavedConfigurationsModal } from "./components/SavedConfigurationsModal";
@@ -24,21 +24,21 @@ export function PrintersView() {
   } = usePrinterContext();
 
   return (
-    <div className="panel printers-layout">
+    <Stack className="printers-layout" gap="md">
       <PageHeader
-        actions={<Group gap="sm">
+        actions={<>
           <Button onClick={() => setManagingConfigurations(true)} variant="default">Saved configurations</Button>
           <Button className="primary-action" leftSection={<Plus size={18} />} onClick={addPrinterDraft} type="button">
-          Add printer
+            Add printer
           </Button>
-        </Group>}
-        className="span-all"
+        </>}
         help="Manage connection, configuration status, and integrations for each printer."
+        mb={0}
         title={tabLabels.Printers}
       />
 
       {printerLoadFailed ? (
-        <Card className="workspace-operation-panel span-all" role="alert">
+        <Card className="workspace-operation-panel" role="alert">
           <CardContent>
           <strong>Couldn't load printers from the cloud</strong>
           <Text>The list below may be incomplete or out of date.</Text>
@@ -51,11 +51,7 @@ export function PrintersView() {
 
       <div className="printer-management-shell">
         <aside className="printer-fleet" aria-label="Printer fleet">
-          <div className="printer-fleet-heading">
-            <div>
-              <Text fw={600}>{printers.length} printer{printers.length === 1 ? "" : "s"}</Text>
-            </div>
-          </div>
+          <SectionHeader mb={0} title={`${printers.length} printer${printers.length === 1 ? "" : "s"}`} />
           <div className="printer-fleet-list">
             {printers.map((printer) => {
               const summary = summarizePrinterManagement(printer);
@@ -114,6 +110,6 @@ export function PrintersView() {
 
       <PrinterPickerModal />
       <SavedConfigurationsModal open={managingConfigurations} onClose={() => setManagingConfigurations(false)} />
-    </div>
+    </Stack>
   );
 }

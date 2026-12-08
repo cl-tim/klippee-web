@@ -29,17 +29,23 @@ describe("focused CAD editors", () => {
     expect(screen.getByRole("textbox", { name: "Design name" })).toHaveValue("M2.5 socket-head screws");
     const frontRow = within(screen.getByRole("group", { name: "Row 1 (front)" }));
     expect(frontRow.getByRole("textbox", { name: "Compartment 1 label" })).toHaveValue("M2.5x4");
-    expect(frontRow.getByRole("textbox", { name: "Row depth (mm)" })).toHaveAttribute("placeholder", "Auto · 37.42");
+    expect(frontRow.getByRole("textbox", { name: "Row depth (mm)" })).toHaveAttribute("placeholder", "Auto · 38.17");
+    const wall = () => screen.getByRole("textbox", { name: "Wall thickness (mm)" });
+    const lip = () => screen.getByRole("combobox", { name: "Stacking lip" });
+    expect(wall()).toHaveValue("0.8");
+    expect(lip()).toHaveValue("Full");
 
     fireEvent.change(screen.getByRole("textbox", { name: "Y", exact: true }), { target: { value: "4" } });
+    fireEvent.change(wall(), { target: { value: "1.35" } });
+    await userEvent.selectOptions(lip(), "Lite");
     fireEvent.change(frontRow.getByRole("textbox", { name: "Compartment 1 label" }), { target: { value: "Short screws" } });
-    expect(frontRow.getByRole("textbox", { name: "Row depth (mm)" })).toHaveAttribute("placeholder", "Auto · 50.55");
+    expect(frontRow.getByRole("textbox", { name: "Row depth (mm)" })).toHaveAttribute("placeholder", "Auto · 50.57");
     await screen.findByText("3D preview ready");
     const [request] = engine.mock.calls.at(-1)!;
     if (request.kind !== "gridfinity") throw new Error("Expected a Gridfinity request");
     const payload = request.design as { rows: Array<{ depth: number; compartments: Array<{ label: string }> }> };
-    expect(payload).toMatchObject({ x: 3, y: 4, z: 4, geometry: { tabWidth: 9, scoopRadius: 10, labelHeight: 4.5 } });
-    expect(payload.rows[0].depth).toBeCloseTo(50.55, 8);
+    expect(payload).toMatchObject({ x: 3, y: 4, z: 4, lipStyle: "Lite", geometry: { tabWidth: 9, scoopRadius: 10, labelHeight: 4.5, wallThickness: 1.35 } });
+    expect(payload.rows[0].depth).toBeCloseTo(50.571875, 8);
     expect(payload.rows[0].compartments[0].label).toBe("Short screws");
 
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "New design from preset" }), "insert-M3");
@@ -51,6 +57,8 @@ describe("focused CAD editors", () => {
     const designs = screen.getByRole("combobox", { name: "Saved design" });
     await userEvent.selectOptions(designs, within(designs).getByRole("option", { name: "M2.5 socket-head screws", exact: true }));
     expect(within(screen.getByRole("group", { name: "Row 1 (front)" })).getByRole("textbox", { name: "Compartment 1 label" })).toHaveValue("Short screws");
+    expect(wall()).toHaveValue("1.35");
+    expect(lip()).toHaveValue("Lite");
   });
 
   it("opens Bins by default and retains the saved settings for each component", async () => {
@@ -72,9 +80,11 @@ describe("focused CAD editors", () => {
     expect(x()).toHaveValue("2");
     expect(screen.getByRole("textbox", { name: "Y", exact: true })).toHaveValue("1");
     expect(screen.getByRole("textbox", { name: "Z", exact: true })).toHaveValue("6");
+    expect(screen.getByRole("textbox", { name: "Wall thickness (mm)" })).toHaveValue("0.8");
     fireEvent.change(x(), { target: { value: "3" } });
 
     await userEvent.click(components.getByRole("button", { name: "Baseplates", exact: true }));
+    expect(screen.queryByRole("textbox", { name: "Wall thickness (mm)" })).toBeNull();
     expect(x()).toHaveValue("6");
     expect(screen.getByRole("textbox", { name: "Y", exact: true })).toHaveValue("4");
     editor.unmount();
@@ -112,12 +122,42 @@ describe("focused CAD editors", () => {
     expect(screen.getByRole("combobox", { name: "Label tab", exact: true })).toHaveValue("Auto");
   });
 
+  it("migrates saved lip toggles and remembers the Lite lip selection", async () => {
+    localStorage.setItem("klippee.cad-editor.gridfinity-rebuilt.v2", JSON.stringify({
+      parametersByModel: {
+        "gridfinity-rebuilt-bin": { enable_lip: false },
+        "gridfinity-rebuilt-lite-bin": { enable_lip: true },
+      },
+    }));
+    const engine = vi.mocked(runScad);
+    const editor = renderWithUi(<ParametricCadEditor kind="gridfinity" />);
+    const lip = () => screen.getByRole("combobox", { name: "Stacking lip" });
+    expect(lip()).toHaveValue("None");
+    await screen.findByText(/Preview ready · 100 B/);
+    expect(engine.mock.lastCall?.[0].parameters).toMatchObject({ include_lip: false, lite_lip: false });
+
+    await userEvent.click(screen.getByRole("button", { name: "Lite Bins", exact: true }));
+    expect(lip()).toHaveValue("Full");
+    await userEvent.selectOptions(lip(), "Lite");
+    await screen.findByText(/Preview ready · 100 B/);
+    expect(engine.mock.lastCall?.[0].parameters).toMatchObject({ style_lip: 0, lite_lip: true });
+    editor.unmount();
+
+    renderWithUi(<ParametricCadEditor kind="gridfinity" />);
+    expect(lip()).toHaveValue("None");
+    await userEvent.click(screen.getByRole("button", { name: "Lite Bins", exact: true }));
+    expect(lip()).toHaveValue("Lite");
+  });
+
   it("loads Gridfinity components and renders the selected parameters", async () => {
     const engine = vi.mocked(runScad);
     renderWithUi(<ParametricCadEditor kind="gridfinity" />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Gridfinity Editor" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Lite Bins", exact: true }));
+    const wall = screen.getByRole("textbox", { name: "Wall thickness (mm)" });
+    expect(wall).toHaveValue("0.8");
+    fireEvent.change(wall, { target: { value: "1.35" } });
     fireEvent.change(screen.getByRole("textbox", { name: /Rows/i }), { target: { value: "3" } });
 
     await screen.findByText(/Preview ready · 100 B/);
@@ -131,6 +171,7 @@ describe("focused CAD editors", () => {
     ]));
     expect(payload.mainFile).toBe("gridfinity-rebuilt-lite.scad");
     expect(payload.parameters).toMatchObject({
+      wall_thickness: 1.35,
       divx: 2,
       divy: 3,
       gridx: 2,

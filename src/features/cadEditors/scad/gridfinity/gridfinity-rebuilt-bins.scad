@@ -59,6 +59,8 @@ height_internal = 0;
 enable_zsnap = false;
 // If the top lip should exist.  Not included in height calculations.
 include_lip = true;
+// Use a thinner stacking rim at the same height.
+lite_lip = false;
 
 /* [Compartments] */
 // number of X Divisions (set to zero to have solid bin)
@@ -102,6 +104,10 @@ printable_hole_top = true;
 // Enable "gridfinity-refined" thumbscrew hole in the center of each base: https://www.printables.com/model/413761-gridfinity-refined
 enable_thumbscrew = false;
 
+/* [Construction] */
+// Wall and divider thickness in millimetres.
+wall_thickness = 0.8;
+
 hole_options = bundle_hole_options(refined_holes, magnet_holes, screw_holes, crush_ribs, chamfer_holes, printable_hole_top);
 
 // ===== IMPLEMENTATION ===== //
@@ -114,7 +120,9 @@ bin1 = new_bin(
     hole_options = hole_options,
     only_corners = only_corners || half_grid,
     thumbscrew = enable_thumbscrew,
-    grid_dimensions = GRID_DIMENSIONS_MM / (half_grid ? 2 : 1)
+    grid_dimensions = GRID_DIMENSIONS_MM / (half_grid ? 2 : 1),
+    wall_thickness = wall_thickness,
+    lite_lip = lite_lip
 );
 
 echo(str(
@@ -133,7 +141,7 @@ bin_render(bin1) {
             cut_chamfered_cylinder(cd/2, depth_real, c_chamfer);
         } else {
             cut_compartment_auto(
-                cgs(height=depth),
+                cgs(height=depth, divider=wall_thickness),
                 style_tab,
                 place_tab != 0,
                 scoop

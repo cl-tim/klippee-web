@@ -30,8 +30,10 @@ def mesh_bounds(test, data):
 
 class GridfinityBinTests(unittest.TestCase):
     def test_label_edit_reuses_the_body_until_the_dimensions_change(self):
-        layout = parse_bin({"x": 1, "y": 1, "z": 3, "rows": [{"compartments": [{"label": "A"}]}]})
+        design = {"x": 1, "y": 1, "z": 3, "rows": [{"compartments": [{"label": "A"}]}]}
+        layout = parse_bin(design | {"geometry": {"wallThickness": 0.8}})
         renamed = replace(layout, compartments=(replace(layout.compartments[0], label="B"),))
+        thicker = parse_bin(design | {"geometry": {"wallThickness": 1.35}})
         gridfinity_runner._cached_unengraved_bin.cache_clear()
         self.addCleanup(gridfinity_runner._cached_unengraved_bin.cache_clear)
 
@@ -41,7 +43,7 @@ class GridfinityBinTests(unittest.TestCase):
             self.assertEqual(shell.call_count, 1)
             self.assertNotAlmostEqual(first_inlay.volume, second_inlay.volume)
 
-            gridfinity_runner.build_bin(replace(renamed, top=renamed.top + 7), use_body_cache=True)
+            gridfinity_runner.build_bin(thicker, use_body_cache=True)
             self.assertEqual(shell.call_count, 2)
             gridfinity_runner.build_bin(renamed)
             self.assertEqual(shell.call_count, 3)
@@ -70,6 +72,7 @@ class GridfinityBinTests(unittest.TestCase):
     def test_export_preserves_reference_footprint_and_flush_label_inlay(self):
         design = {
             "x": 2, "y": 2, "z": 2,
+            "geometry": {"wallThickness": 0.8},
             "rows": [{"compartments": [{"label": "M2 × 3", "depth": 35}, {"label": "Ø3.5 inserts"}]}],
         }
         with TemporaryDirectory() as temporary:
@@ -83,9 +86,32 @@ class GridfinityBinTests(unittest.TestCase):
         self.assertEqual(label_bounds[2], (12.9, 13.5))
         self.assertTrue(all(0 < low < high < 83.5 for low, high in label_bounds[:2]))
 
+    def test_thin_labelled_bin_keeps_label_tabs_within_its_footprint(self):
+        design = {
+            "x": 1, "y": 1, "z": 3,
+            "geometry": {"wallThickness": 0.4},
+            "rows": [{"compartments": [{"label": "A"}]}],
+        }
+        with TemporaryDirectory() as temporary:
+            output = Path(temporary) / "bin.stl"
+            render(parse_bin(design), "preview", output)
+            self.assertEqual(mesh_bounds(self, output.read_bytes()), ((0, 41.5), (0, 41.5), (0, 24.8)))
+
     def test_invalid_dimensions_are_rejected_before_rendering(self):
         with self.assertRaisesRegex(GridfinityDesignError, "X width"):
             parse_bin({"x": 0.5, "y": 2, "z": 2})
+
+    def test_lite_lip_reduces_material_and_none_gives_a_flat_top(self):
+        design = {"x": 1, "y": 1, "z": 3, "rows": [{"compartments": [{"label": "A"}]}]}
+        models = {}
+        for lip_style, height in (("Full", 24.8), ("Lite", 24.8), ("None", 21)):
+            with self.subTest(lip_style=lip_style):
+                layout = parse_bin(design | {"lipStyle": lip_style})
+                model, inlay = gridfinity_runner.build_bin(layout, use_body_cache=True)
+                self.assertAlmostEqual(model.bounding_box().size.Z, height, places=4)
+                self.assertAlmostEqual(inlay.bounding_box().max.Z, 20.5, places=4)
+                models[lip_style] = model
+        self.assertGreater(models["Full"].volume, models["Lite"].volume)
 
     def test_accepts_the_displayed_round_number_at_a_dimension_limit(self):
         layout = parse_bin({

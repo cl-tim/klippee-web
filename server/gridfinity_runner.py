@@ -16,12 +16,13 @@ from OCP.Font import Font_FTFont
 from OCP.NCollection import NCollection_String
 
 from server.gridfinity_layout import (
-    BASE_HEIGHT, CLEARANCE, FRONT_WALL, LIP_HEIGHT, PITCH, WALL,
+    BASE_HEIGHT, CLEARANCE, PITCH,
     BinGeometry, BinLayout, Compartment, GridfinityDesignError, parse_bin,
 )
 
 CORNER = 4.0 - CLEARANCE
 BASE_BEVEL = 2.4
+LITE_LIP_INSET = 1.8
 TAB_CLEARANCE = 0.5
 TAB_FILLET = 0.6
 TAB_FILLET_REACH = TAB_FILLET / math.tan(math.pi / 8)
@@ -64,8 +65,7 @@ def base_foot():
 
 
 def bin_shell(layout):
-    width, depth, top = layout.width, layout.depth, layout.top
-    rim = top + LIP_HEIGHT
+    width, depth, rim = layout.width, layout.depth, layout.height
     body = rounded_prism(0, 0, width, depth, CORNER, BASE_HEIGHT, rim)
     outline = rounded_prism(0, 0, width, depth, CORNER, -1, rim + 1)
     foot = base_foot()
@@ -79,23 +79,24 @@ def bin_shell(layout):
 
 def rim_cutouts(layout):
     width, depth, top = layout.width, layout.depth, layout.top
-    ledge = CORNER - WALL
-    inset = BASE_BEVEL
+    wall, front_wall = layout.geometry.wall, layout.geometry.front_wall
+    ledge = CORNER - wall
+    inset = LITE_LIP_INSET if layout.lip_style == "Lite" else BASE_BEVEL
     low = -2 * CLEARANCE
     high_x, high_y = width + 2 * CLEARANCE, depth + 2 * CLEARANCE
     radius = CORNER + 2 * CLEARANCE
     step = (low + inset, low + inset, high_x - inset, high_y - inset, radius - inset)
     return (
-        rounded_prism(WALL, FRONT_WALL, width - WALL, depth - WALL, ledge, top - TAB_CLEARANCE, top),
+        rounded_prism(wall, front_wall, width - wall, depth - wall, ledge, top - TAB_CLEARANCE, top),
         profile_loft([(*step, top), (*step, top + BASE_HEIGHT - inset), (low, low, high_x, high_y, radius, top + BASE_HEIGHT)]),
         profile_loft([
-            (WALL, FRONT_WALL, width - WALL, depth - WALL, ledge, top),
-            (WALL + ledge, FRONT_WALL, width - WALL - ledge, depth - WALL - ledge, 0.5, top + ledge),
+            (wall, front_wall, width - wall, depth - wall, ledge, top),
+            (wall + ledge, front_wall, width - wall - ledge, depth - wall - ledge, 0.5, top + ledge),
         ]),
     )
 
 
-def scoop_cutout(cell: Compartment, top, max_radius):
+def scoop_cutout(cell: Compartment, top, geometry: BinGeometry):
     floor = top - cell.storage_depth
     void = cad.Solid.make_box(cell.width, cell.depth, cell.storage_depth, cad.Plane(origin=(cell.x, cell.y, floor)))
 
@@ -103,8 +104,8 @@ def scoop_cutout(cell: Compartment, top, max_radius):
         return [edge for edge in shape.edges() if abs(edge.center().Y - y) < 1e-6 and abs(edge.center().Z - floor) < 1e-6]
 
     # Keep an upright front wall and leave flat floor even in short compartments.
-    scoop = min(max_radius, cell.storage_depth - 1, cell.depth - 8)
-    corner = CORNER - WALL
+    scoop = min(geometry.scoop_radius, cell.storage_depth - 1, cell.depth - 8)
+    corner = CORNER - geometry.wall
     void = void.fillet(scoop, floor_edge(void, cell.y))
     void = void.fillet(corner, floor_edge(void, cell.y + cell.depth))
     # The reference leaves the two side floor edges square for watertight STL tessellation.
@@ -116,15 +117,16 @@ def tab_width(cell, limit):
     return min(limit, cell.storage_depth - TAB_CLEARANCE - 1 - TAB_FILLET_REACH, cell.depth - 8 - TAB_FILLET_REACH)
 
 
-def label_tab(cell, tab_top, limit):
+def label_tab(cell, tab_top, geometry: BinGeometry):
     back = cell.y + cell.depth
-    reach = tab_width(cell, limit) + TAB_FILLET_REACH
+    reach = tab_width(cell, geometry.tab_width) + TAB_FILLET_REACH
+    overlap = min(OVERLAP, geometry.wall / 2)
     # Extend the 45-degree underside into the back wall for a true union.
     with cad.BuildSketch(cad.Plane.YZ.offset(cell.x)) as profile:
         cad.Polygon(
-            (back + OVERLAP, tab_top),
+            (back + overlap, tab_top),
             (back - reach, tab_top),
-            (back + OVERLAP, tab_top - reach - OVERLAP),
+            (back + overlap, tab_top - reach - overlap),
             align=None,
         )
         cad.fillet(profile.vertices().sort_by(cad.Axis.X)[0], TAB_FILLET)
@@ -175,12 +177,13 @@ def label_solids(cell, tab_top, geometry: BinGeometry, font_name, font):
 
 def _unengraved_bin(layout: BinLayout):
     model = bin_shell(layout)
-    model = single_solid(model.cut(*(scoop_cutout(cell, layout.top, layout.geometry.scoop_radius) for cell in layout.compartments)))
-    for tool in rim_cutouts(layout):
-        model = single_solid(model.cut(tool))
+    model = single_solid(model.cut(*(scoop_cutout(cell, layout.top, layout.geometry) for cell in layout.compartments)))
+    if layout.lip_style != "None":
+        for tool in rim_cutouts(layout):
+            model = single_solid(model.cut(tool))
 
     tab_top = layout.top - TAB_CLEARANCE
-    return single_solid(model.fuse(*(label_tab(cell, tab_top, layout.geometry.tab_width) for cell in layout.compartments)))
+    return single_solid(model.fuse(*(label_tab(cell, tab_top, layout.geometry) for cell in layout.compartments)))
 
 
 _cached_unengraved_bin = lru_cache(maxsize=1)(_unengraved_bin)

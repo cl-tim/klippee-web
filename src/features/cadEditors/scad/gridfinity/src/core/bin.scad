@@ -39,6 +39,8 @@ use <../helpers/shapes.scad>
  * @param thumbscrew If the bin's base should have a thumbscrew hole.
  * @param grid_dimensions [length, width] of a single Gridfinity base.
  * @param base_thickness Lower this to create a "lite" bin with a hollow base.
+ * @param wall_thickness Optional uniform thickness of the bin walls and dividers.
+ * @param lite_lip Use the thinner stacking rim when include_lip is true.
  */
 function new_bin(
         grid_size,
@@ -49,15 +51,20 @@ function new_bin(
         only_corners=false,
         thumbscrew=false,
         grid_dimensions = GRID_DIMENSIONS_MM,
-        base_thickness = BASE_HEIGHT
+        base_thickness = BASE_HEIGHT,
+        wall_thickness = undef,
+        lite_lip = false
     ) =
     assert(is_valid_2d(grid_size) && is_positive(grid_size))
     assert(is_num(height_mm) && height_mm >= BASE_HEIGHT)
     assert(is_num(fill_height))
     assert(is_bool(include_lip))
+    assert(is_bool(lite_lip))
     assert(is_hole_options(hole_options))
     assert(is_bool(only_corners))
     assert(is_bool(thumbscrew))
+    assert(is_undef(wall_thickness) ||
+        (is_num(wall_thickness) && wall_thickness > 0 && wall_thickness < BASE_TOP_RADIUS))
     assert(is_valid_2d(grid_dimensions) && is_positive(grid_dimensions))
     assert(is_num(base_thickness)
         && base_thickness >= 0
@@ -94,7 +101,9 @@ function new_bin(
         undef,
         hole_options,
         only_corners,
-        thumbscrew
+        thumbscrew,
+        wall_thickness,
+        lite_lip
     ];
 
 /*
@@ -172,12 +181,14 @@ module bin_render_infill(bin) {
             linear_extrude(total_fill_height)
             square(grid_size_mm, center=true);
 
+            // Inset the infill so its outer faces do not coincide with the hollow foot shell.
             color("firebrick")
             gridfinityBase(grid_size,
                 grid_dimensions=grid_dimensions,
                 hole_options=hole_options,
                 only_corners=only_corners,
-                thumbscrew=thumbscrew);
+                thumbscrew=thumbscrew,
+                inset=TOLLERANCE);
         }
     }
 }
@@ -196,7 +207,7 @@ module bin_render_wall(bin) {
         - [0, 0, BASE_HEIGHT])
 
     translate([0, 0, BASE_HEIGHT])
-    render_wall(wall_height);
+    render_wall(wall_height, bin_wall_thickness(bin), lite_lip=bin[12] == true);
 }
 
 /**
@@ -252,9 +263,13 @@ module bin_subdivide(bin, subdivisions) {
 
     num_elements = concat(as_2d(subdivisions), 1);
     infill_size_mm = bin_get_infill_size_mm(bin);
+    // Custom cutters leave half a divider at each end of the grid. Start the
+    // grid half a wall in from the rim so the two halves form a full wall.
+    cutter_grid_size = is_undef(bin[11]) ? infill_size_mm :
+        infill_size_mm + bin[11] * [1, 1, 0] - (bin[4] ? 0 : TOLLERANCE) * [1, 1, 0];
 
     if(infill_size_mm.z > 0) {
-        grid = grid_from_total(num_elements, infill_size_mm, true);
+        grid = grid_from_total(num_elements, cutter_grid_size, true);
         grid_foreach(grid, true) {
             children();
         }
@@ -340,7 +355,8 @@ function bin_get_infill_size_mm(bin) =
     let(fill_height_total=max(
         fill_height + BASE_HEIGHT - base_thickness, 0))
     let(size_2d=as_2d(grid_get_total_dimensions(base_grid)))
-    concat(size_2d-2*[d_wall,d_wall], fill_height_total);
+    let(wall=bin_wall_thickness(bin))
+    concat(size_2d-2*[wall,wall], fill_height_total);
 
 /**
  * @brief Detailed information on bin's overall height.
@@ -398,6 +414,8 @@ function bin_get_height_breakdown(bin) =
 function is_bin(bin) =
     is_list(bin) && bin[0] == "gridfinity_bin_struct";
 
+function bin_wall_thickness(bin) = is_undef(bin[11]) ? d_wall : bin[11];
+
 /**
  * @brief Internal function. Do not use directly.
  * @param bin A bin created by the `new_bin` function.
@@ -413,6 +431,7 @@ function _bin_get_infill_grid(bin, exact) =
 
     let(infill_size_mm = bin_get_infill_size_mm(bin))
     let(base_perimeter = grid_get_perimeter(base_grid))
+    let(wall = bin_wall_thickness(bin))
     let(infill_element_dimensions=concat(
         bin_get_grid_dimensions(bin),
         infill_size_mm.z))
@@ -420,7 +439,7 @@ function _bin_get_infill_grid(bin, exact) =
         concat(bin_get_bases(bin), 1), infill_size_mm, true))
     let(exact_grid = grid_from_other(base_grid,
         element_dimensions = infill_element_dimensions,
-        perimeter = base_perimeter + _BIN_WALL_PERIMITER))
+        perimeter = base_perimeter + [wall, wall, 0, wall, wall, 0]))
     // Ensure the calculations are correct.
     assert(grid_get_total_dimensions(equal_grid) == infill_size_mm)
     assert(grid_get_total_dimensions(exact_grid) == infill_size_mm)
@@ -438,15 +457,3 @@ _BIN_BASE_GAP_MM_PERIMETER = [
     BASE_GAP_MM.y/2,
     0
 ];
-
-/**
- * @brief Internal variable. Do not use directly.
- */
- _BIN_WALL_PERIMITER = [
-    d_wall,
-    d_wall,
-    0,
-    d_wall,
-    d_wall,
-    0
- ];

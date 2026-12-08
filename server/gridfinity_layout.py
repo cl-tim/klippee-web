@@ -8,8 +8,8 @@ import unicodedata
 PITCH = 42.0
 HEIGHT_UNIT = 7.0
 CLEARANCE = 0.25
-WALL = 1.2
-FRONT_WALL = 1.9
+LEGACY_WALL = 1.2
+LEGACY_FRONT_WALL = 1.9
 BASE_HEIGHT = 5.0
 FLOOR_HEIGHT = 1.0
 LIP_HEIGHT = 3.8
@@ -38,6 +38,15 @@ class BinGeometry:
     tab_width: float = 13.0
     scoop_radius: float = 15.0
     label_height: float = 5.0
+    wall_thickness: float | None = None
+
+    @property
+    def wall(self) -> float:
+        return LEGACY_WALL if self.wall_thickness is None else self.wall_thickness
+
+    @property
+    def front_wall(self) -> float:
+        return LEGACY_FRONT_WALL if self.wall_thickness is None else self.wall_thickness
 
 
 @dataclass(frozen=True)
@@ -47,6 +56,7 @@ class BinLayout:
     top: float
     compartments: tuple[Compartment, ...]
     geometry: BinGeometry = BinGeometry()
+    lip_style: str = "Full"
 
     @property
     def width(self) -> float:
@@ -55,6 +65,10 @@ class BinLayout:
     @property
     def depth(self) -> float:
         return self.y_units * PITCH - 2 * CLEARANCE
+
+    @property
+    def height(self) -> float:
+        return self.top + (0 if self.lip_style == "None" else LIP_HEIGHT)
 
 
 def number(value: object, minimum: float, maximum: float, name: str) -> float:
@@ -91,11 +105,12 @@ def parse_geometry(value: object) -> BinGeometry:
     if value is None:
         return defaults
     if not isinstance(value, dict):
-        raise GridfinityDesignError("Provide valid scoop and label tab dimensions.")
+        raise GridfinityDesignError("Provide valid wall, scoop, and label tab dimensions.")
     return BinGeometry(
         tab_width=number(value.get("tabWidth", defaults.tab_width), 5, defaults.tab_width, "Label tab width"),
         scoop_radius=number(value.get("scoopRadius", defaults.scoop_radius), 3, defaults.scoop_radius, "Scoop radius"),
         label_height=number(value.get("labelHeight", defaults.label_height), 1.5, defaults.label_height, "Label height"),
+        wall_thickness=number(value["wallThickness"], 0.4, 3.0, "Wall thickness") if "wallThickness" in value else None,
     )
 
 
@@ -107,21 +122,26 @@ def parse_bin(payload: object) -> BinLayout:
     if not x.is_integer() or not y.is_integer():
         raise GridfinityDesignError("X width and Y depth must use whole Gridfinity units.")
     top = number(payload.get("z"), 2, 20, "Z height") * HEIGHT_UNIT
+    lip_style = payload.get("lipStyle", "Full")
+    if lip_style not in ("Full", "Lite", "None"):
+        raise GridfinityDesignError("Stacking lip must be Full, Lite, or None.")
     available_depth = top - BASE_HEIGHT - FLOOR_HEIGHT
     rows = entries(payload.get("rows"), 16, "rows")
     width = x * PITCH - 2 * CLEARANCE
     depth = y * PITCH - 2 * CLEARANCE
-    usable_depth = depth - FRONT_WALL - len(rows) * WALL
+    geometry = parse_geometry(payload.get("geometry"))
+    wall = geometry.wall
+    usable_depth = depth - geometry.front_wall - len(rows) * wall
     row_depths = dimensions(rows, "depth", usable_depth, 18, "Row depths")
     compartments = []
-    row_y = FRONT_WALL
+    row_y = geometry.front_wall
     for index, (row, row_depth) in enumerate(zip(rows, row_depths, strict=True), 1):
         cells = entries(row.get("compartments"), 16, f"compartments in row {index}")
         if len(compartments) + len(cells) > MAX_COMPARTMENTS:
             raise GridfinityDesignError(f"A tray can have up to {MAX_COMPARTMENTS} compartments.")
-        usable_width = width - (len(cells) + 1) * WALL
+        usable_width = width - (len(cells) + 1) * wall
         row_widths = dimensions(cells, "width", usable_width, 12, f"Widths in row {index}")
-        cell_x = WALL
+        cell_x = wall
         for column, (cell, cell_width) in enumerate(zip(cells, row_widths, strict=True), 1):
             name = f"Row {index}, compartment {column}"
             label = cell.get("label", "")
@@ -140,6 +160,6 @@ def parse_bin(payload: object) -> BinLayout:
             compartments.append(Compartment(
                 cell_x, row_y, cell_width, cell_depth, storage_depth, unicodedata.normalize("NFC", label.strip())
             ))
-            cell_x += cell_width + WALL
-        row_y += row_depth + WALL
-    return BinLayout(int(x), int(y), top, tuple(compartments), parse_geometry(payload.get("geometry")))
+            cell_x += cell_width + wall
+        row_y += row_depth + wall
+    return BinLayout(int(x), int(y), top, tuple(compartments), geometry, lip_style)

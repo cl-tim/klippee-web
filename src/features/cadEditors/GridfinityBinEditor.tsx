@@ -6,7 +6,8 @@ import { runPythonCad, type CadRenderResult, type PythonRequest } from "../cad/b
 import { useCadPreview } from "../cad/useCadPreview";
 import { OpenScadViewer } from "../openscad/OpenScadViewer";
 import {
-  gridfinityLayout, maxGridfinityCompartments, newCompartment, newGridfinityDesign, newRow,
+  gridfinityLayout, gridfinityLipDescription, gridfinityLipStyles, gridfinityWallThickness, legacyGridfinityWallThickness, maxGridfinityCompartments,
+  newCompartment, newGridfinityDesign, newRow,
   type GridfinityDesign, type GridfinityRow,
 } from "./gridfinityDesign";
 import { gridfinityPresetOptions, newDesignFromPreset } from "./gridfinityPresets";
@@ -170,14 +171,14 @@ function BinDesignEditor({
   const activeRequest = useRef<AbortController | null>(null);
   useEffect(() => () => activeRequest.current?.abort(), []);
 
-  const { x, y, z, rows, geometry } = design;
+  const { x, y, z, rows, geometry, wallThickness, lipStyle = "Full" } = design;
   const { layout, dimensionError } = useMemo(() => {
     try {
-      return { layout: gridfinityLayout({ x, y, z, rows, geometry }), dimensionError: "" };
+      return { layout: gridfinityLayout({ x, y, z, rows, geometry, wallThickness, lipStyle }), dimensionError: "" };
     } catch (error) {
       return { layout: undefined, dimensionError: error instanceof Error ? error.message : "Check the bin dimensions." };
     }
-  }, [x, y, z, rows, geometry]);
+  }, [x, y, z, rows, geometry, wallThickness, lipStyle]);
   const compartmentCount = design.rows.reduce((total, row) => total + row.compartments.length, 0);
   const hasLabels = design.rows.some((row) => row.compartments.some((cell) => cell.label.trim()));
   const request = useMemo<PythonRequest | null>(() => layout ? {
@@ -220,7 +221,7 @@ function BinDesignEditor({
         <header className="cad-preview-header gridfinity-preview-header">
           <Stack gap={4}>
             <Title order={2}>Labelled Bins</Title>
-            {layout && <Text c="dimmed" size="sm">{mm(layout.width)} × {mm(layout.depth)} × {mm(layout.height)} mm including lip</Text>}
+            {layout && <Text c="dimmed" size="sm">{mm(layout.width)} × {mm(layout.depth)} × {mm(layout.height)} mm</Text>}
           </Stack>
           <SegmentedControl
             aria-label="Preview view"
@@ -284,7 +285,26 @@ function BinDesignEditor({
               />
             ))}
           </SimpleGrid>
-          <Text c="dimmed" size="xs">Gridfinity units. X/Y use 42 mm per unit and Z uses 7 mm. The lip adds 3.8 mm.</Text>
+          <Text c="dimmed" size="xs">Gridfinity units. X/Y use 42 mm per unit and Z uses 7 mm.</Text>
+          <NativeSelect
+            data={[...gridfinityLipStyles]}
+            description={gridfinityLipDescription}
+            label="Stacking lip"
+            onChange={(event) => {
+              const style = gridfinityLipStyles.find((option) => option === event.currentTarget.value);
+              if (style) onChange({ ...design, lipStyle: style });
+            }}
+            value={lipStyle}
+          />
+          <NumberInput
+            label="Wall thickness (mm)"
+            min={gridfinityWallThickness.min}
+            max={gridfinityWallThickness.max}
+            step={gridfinityWallThickness.step}
+            clampBehavior="none"
+            onChange={(value) => onChange({ ...design, wallThickness: value })}
+            value={wallThickness ?? legacyGridfinityWallThickness}
+          />
           <Title order={3} size="h5" mt="xs">Compartments</Title>
           <Text c="dimmed" size="xs">Leave widths and row depths blank to share the remaining space. Set a compartment’s length or storage depth to make it shorter or shallower.</Text>
           {design.rows.map((row, index) => (

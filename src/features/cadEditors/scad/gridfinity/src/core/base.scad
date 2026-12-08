@@ -19,9 +19,10 @@ _debug = false;
  * @brief Create the base of a gridfinity bin, or use it for a custom object.
  * @param grid_size Number of bases in each dimension. [x, y]
  * @param grid_dimensions [length, width] of a single Gridfinity base.
+ * @param inset Reduce the shell footprint when creating infill for a hollow base.
  * @param thumbscrew Enable "gridfinity-refined" thumbscrew hole in the center of each base unit. This is a ISO Metric Profile, 15.0mm size, M15x1.5 designation.
  */
-module gridfinityBase(grid_size, grid_dimensions=GRID_DIMENSIONS_MM, hole_options=bundle_hole_options(), only_corners=false, thumbscrew=false) {
+module gridfinityBase(grid_size, grid_dimensions=GRID_DIMENSIONS_MM, hole_options=bundle_hole_options(), only_corners=false, thumbscrew=false, inset=0) {
     assert(is_list(grid_dimensions) && len(grid_dimensions) == 2 &&
         grid_dimensions.x > 0 && grid_dimensions.y > 0);
     assert(is_list(grid_size) && len(grid_size) == 2 &&
@@ -41,12 +42,12 @@ module gridfinityBase(grid_size, grid_dimensions=GRID_DIMENSIONS_MM, hole_option
     ] - BASE_GAP_MM;
 
     // Top which ties all bases together
-    _base_bridge_solid(grid_size_mm);
+    _base_bridge_solid(grid_size_mm - 2*[inset,inset]);
 
     if(only_corners) {
         difference(){
             pattern_grid(grid_size, grid_dimensions, true, true) {
-                base_solid(individual_base_size_mm);
+                base_solid(individual_base_size_mm - 2*[inset,inset]);
             }
 
             if(thumbscrew) {
@@ -62,7 +63,7 @@ module gridfinityBase(grid_size, grid_dimensions=GRID_DIMENSIONS_MM, hole_option
     }
     else {
         pattern_grid(grid_size, grid_dimensions, true, true)
-        block_base(hole_options, individual_base_size_mm, thumbscrew=thumbscrew);
+        block_base(hole_options, individual_base_size_mm, thumbscrew=thumbscrew, inset=inset);
     }
 }
 
@@ -293,14 +294,14 @@ module _base_holes(hole_options, top_dimensions=BASE_TOP_DIMENSIONS, offset=0) {
  * @param top_dimensions [x, y] size of a single base.  Only set if deviating from the standard!
  * @param thumbscrew Enable "gridfinity-refined" thumbscrew hole in the center of each base unit. This is a ISO Metric Profile, 15.0mm size, M15x1.5 designation.
  */
-module block_base(hole_options, top_dimensions=BASE_TOP_DIMENSIONS, thumbscrew=false) {
+module block_base(hole_options, top_dimensions=BASE_TOP_DIMENSIONS, thumbscrew=false, inset=0) {
     assert(is_valid_2d(top_dimensions) && is_positive(top_dimensions));
     assert(is_bool(thumbscrew));
 
     base_bottom = base_bottom_dimensions(top_dimensions);
 
     difference() {
-        base_solid(top_dimensions);
+        base_solid(top_dimensions - 2*[inset,inset]);
 
         if (thumbscrew) {
             _base_thumbscrew();

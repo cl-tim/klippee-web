@@ -41,6 +41,14 @@ function loadSavedDrafts(kind: CadEditorKind): Record<string, ParameterValues> {
     const value = migrateGridfinity ? localStorage.getItem("klippee.cad-editor.gridfinity-rebuilt.v1") : current;
     const { modelId, parameters, parametersByModel } = JSON.parse(value ?? "{}") as StoredEditorState;
     const drafts = { ...(modelId && parameters ? { [modelId]: parameters } : {}), ...parametersByModel };
+    if (kind === "gridfinity") {
+      for (const model of library.models) {
+        const saved = drafts[model.id];
+        if (!saved || typeof saved.enable_lip !== "boolean") continue;
+        const { enable_lip, ...settings } = saved;
+        drafts[model.id] = { ...settings, lip_style: settings.lip_style ?? (enable_lip ? "Full" : "None") };
+      }
+    }
     if (migrateGridfinity) {
       const [bins] = library.models;
       const saved = drafts[bins.id];

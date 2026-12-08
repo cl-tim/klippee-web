@@ -17,6 +17,10 @@ Klippee limits the fillet in `src/core/cutouts.scad` to the size of the
 compartment cutter so shallow and narrow compartments can still render.
 In `src/core/standard.scad`, the outer stacking lip profile aligns with the
 outer wall to eliminate the small horizontal step at their join.
+The Bins and Lite Bins entry points pass a configurable thickness to the
+wall and compartment cutters. Lite Bin infill is inset where it overlaps
+the hollow base shell to prevent coincident facets.
+Both entry points can also use a thinner stacking rim at the same height.
 The entries below record the upstream digests before those changes.
 
 ## SHA-256 digests of the upstream files with LF line endings

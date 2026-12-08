@@ -39,6 +39,8 @@ divy = 2;
 enable_zsnap = false;
 // how should the top lip act
 style_lip = 0; //[0: Regular lip, 1:remove lip subtractively, 2: remove lip and retain height]
+// Use a thinner stacking rim when style_lip is 0.
+lite_lip = false;
 
 /* [Other] */
 // How "gridz" is used to calculate height.  Some exclude 7mm/1U base, others exclude ~3.5mm (4.4mm nominal) stacking lip.
@@ -51,6 +53,8 @@ place_tab = 1; // [0:Everywhere-Normal,1:Top-Left Division]
 /* [Base] */
 // thickness of bottom layer
 bottom_layer = 1;
+// Wall and divider thickness in millimetres.
+wall_thickness = 0.8;
 
 /* [Base Hole Options] */
 // only cut magnet/screw holes at the corners of the bin to save uneccesary print time
@@ -79,13 +83,15 @@ binL = new_bin(
     hole_options = hole_options,
     only_corners = only_corners || half_grid,
     grid_dimensions = GRID_DIMENSIONS_MM / (half_grid ? 2 : 1),
-    base_thickness = bottom_layer
+    base_thickness = bottom_layer,
+    wall_thickness = wall_thickness,
+    lite_lip = lite_lip
 );
 
 bin_render(binL){
     bin_subdivide(binL, [divx, divy]) {
         cut_compartment_auto(
-            cgs(),
+            cgs(divider=wall_thickness),
             style_tab,
             place_tab != 0
         );

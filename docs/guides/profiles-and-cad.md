@@ -61,13 +61,15 @@ height. Screw rows keep their relative depths as you resize the tray with the
 row depths on Auto. Enter a row depth in millimetres to set it explicitly.
 
 - **X** (width) and **Y** (depth) use whole 42 mm Gridfinity units from 1 to 8.
-  **Z** (height) accepts fractional 7 mm units from 2 to 20. The stacking lip
-  adds 3.8 mm to the finished height.
+  **Z** (height) accepts fractional 7 mm units from 2 to 20.
+- **Stacking lip** offers **Full**, **Lite**, and **None**. Full and Lite add
+  3.8 mm to the finished height of Labelled Bins. Lite uses a thinner rim.
+  None gives the bin a flat top.
 - Add rows from front to back. Set row depths and compartment widths in
   millimetres, or leave fields blank to divide the available space after
   walls. **Length** sets an individual compartment's front-to-back size within
   its row. Shorter compartments leave solid material behind them. **Storage
-  depth** measures from the floor to the stacking lip and lets you raise the
+  depth** measures from the floor to the top of the bin body and lets you raise the
   floor for shallower parts.
 - Enter a single-line label of up to 80 characters for each tab, or leave it
   blank. The generator scales text to fit and reports characters that its

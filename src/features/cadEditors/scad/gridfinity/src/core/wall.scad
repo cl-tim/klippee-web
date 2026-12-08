@@ -21,8 +21,10 @@ $fs = 0.1; // .01
  *          Adds ~STACKING_LIP_HEIGHT to the height of the bin.
  *          Top is rounded, which reduces the height a bit.
  * @param size [x, y, z] Size of the stacking lip. In mm.
+ * @param wall_thickness Thickness of the wall below the stacking lip.
+ * @param lite_lip Widen the inner recess while preserving the outer lip height.
  */
-module render_wall(size) {
+module render_wall(size, wall_thickness=d_wall, lite_lip=false) {
     assert(
         is_valid_3d(size)
         && size.x > 0
@@ -34,14 +36,14 @@ module render_wall(size) {
 
     color("royalblue")
     sweep_rounded(foreach_add(grid_size_mm, -2*BASE_TOP_RADIUS))
-    _profile_wall(size.z);
+    _profile_wall(size.z, lite_lip);
 
     // Wall below the stacking lip.
     color("orange")
     linear_extrude(size.z)
     difference() {
         rounded_square(grid_size_mm, BASE_TOP_RADIUS, center=true);
-        rounded_square(grid_size_mm-2*as_2d(d_wall), BASE_TOP_RADIUS, center=true);
+        rounded_square(grid_size_mm-2*as_2d(wall_thickness), BASE_TOP_RADIUS-wall_thickness, center=true);
     }
 }
 
@@ -256,10 +258,19 @@ function circle_fragment(radius, start_angle=0, sweep_by=360) =
  *          Limited to prevent protrusion at low heights.
  * @param height_mm Height of the wall.  Excludes STACKING_LIP_HEIGHT, but **includes** STACKING_LIP_SUPPORT_HEIGHT.
  */
-module _profile_wall(height_mm) {
+module _profile_wall(height_mm, lite_lip=false) {
     assert(is_num(height_mm)  && height_mm >=0 );
 
-    filleted_line = radius_line_edge(STACKING_LIP, 3, STACKING_LIP_FILLET_RADIUS);
+    // Recess the lower shoulder while keeping the top 45-degree taper and fillet.
+    lite_profile = [
+        [1, 0],
+        [1.4, 0.4],
+        [1.4, STACKING_LIP_HEIGHT - (STACKING_LIP_SIZE.x - 1.4)],
+        STACKING_LIP_SIZE,
+        [STACKING_LIP_SIZE.x, -STACKING_LIP_SUPPORT_HEIGHT - (STACKING_LIP_SIZE.x - 1)],
+        [1, -STACKING_LIP_SUPPORT_HEIGHT],
+    ];
+    filleted_line = radius_line_edge(lite_lip ? lite_profile : STACKING_LIP, 3, STACKING_LIP_FILLET_RADIUS);
 
     line = [
         for(l=filleted_line) [

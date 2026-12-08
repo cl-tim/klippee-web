@@ -27,13 +27,19 @@ export type GridfinityDesign = {
   x: Dimension;
   y: Dimension;
   z: Dimension;
+  wallThickness?: Dimension;
+  lipStyle?: GridfinityLipStyle;
   rows: GridfinityRow[];
   geometry?: GridfinityGeometry;
 };
 
 export const maxGridfinityCompartments = 32;
-const wall = 1.2;
-const frontWall = 1.9;
+export const gridfinityWallThickness = { default: 0.8, min: 0.4, max: 3, step: 0.05 };
+export const gridfinityLipStyles = ["Full", "Lite", "None"] as const;
+export type GridfinityLipStyle = typeof gridfinityLipStyles[number];
+export const gridfinityLipDescription = "Full uses the standard rim. Lite uses a thinner rim at the same height. None leaves a flat top.";
+export const legacyGridfinityWallThickness = 1.2;
+const legacyFrontWall = 1.9;
 const dimensionEpsilon = 1e-8;
 
 function designId() {
@@ -55,6 +61,8 @@ export function newGridfinityDesign(name: string, options: Partial<Omit<Gridfini
     x: options.x ?? 1,
     y: options.y ?? 1,
     z: options.z ?? 4,
+    wallThickness: options.wallThickness ?? gridfinityWallThickness.default,
+    lipStyle: options.lipStyle ?? "Full",
     rows: options.rows ?? [newRow()],
     geometry: options.geometry,
   };
@@ -72,7 +80,7 @@ function optionalNumber(value: Dimension, min: number, max: number, name: string
   return value === "" ? null : number(value, min, max, name);
 }
 
-function fitDimensions(values: Dimension[], span: number, minimum: number, name: string, weights?: number[]) {
+function fitDimensions(values: Dimension[], span: number, minimum: number, name: string, weightedRows?: { weights: number[]; wall: number }) {
   const dimensions = values.map((value) => optionalNumber(value, minimum, span, name));
   const open = dimensions.filter((value) => value === null).length;
   const remaining = span - dimensions.reduce<number>((total, value) => total + (value ?? 0), 0);
@@ -80,12 +88,14 @@ function fitDimensions(values: Dimension[], span: number, minimum: number, name:
     throw new Error(`${name} must total ${span.toFixed(3)} mm or leave a field on Auto.`);
   }
   const weightTotal = dimensions.reduce<number>(
-    (total, value, index) => total + (value === null ? weights?.[index] ?? 1 : 0), 0,
+    (total, value, index) => total + (value === null ? weightedRows?.weights[index] ?? 1 : 0), 0,
   );
   const fitted = dimensions.map((value, index) => {
     if (value !== null) return value + (!open && index === values.length - 1 ? remaining : 0);
     // The reference apportions the row pitches, including one divider per row.
-    const depth = weights ? (remaining + open * wall) * weights[index] / weightTotal - wall : remaining / open;
+    const depth = weightedRows
+      ? (remaining + open * weightedRows.wall) * weightedRows.weights[index] / weightTotal - weightedRows.wall
+      : remaining / open;
     if (depth < minimum - dimensionEpsilon) {
       throw new Error(`${name} leave less than ${minimum} mm for an automatic dimension.`);
     }
@@ -103,8 +113,15 @@ export function gridfinityLayout(design: Omit<GridfinityDesign, "id" | "name">) 
   }
   const width = 42 * x - 0.5;
   const depth = 42 * y - 0.5;
-  const height = z * 7 + 3.8;
+  const lipStyle = design.lipStyle ?? "Full";
+  const height = z * 7 + (lipStyle === "None" ? 0 : 3.8);
   const maxStorageDepth = z * 7 - 6;
+  // Saved designs without a thickness keep the original clear dimensions.
+  const wallThickness = design.wallThickness === undefined ? undefined : number(
+    design.wallThickness, gridfinityWallThickness.min, gridfinityWallThickness.max, "Wall thickness",
+  );
+  const wall = wallThickness ?? legacyGridfinityWallThickness;
+  const frontWall = wallThickness ?? legacyFrontWall;
   const rowWeights = design.rows.some((row) => row.depthWeight !== undefined)
     ? design.rows.map((row) => row.depthWeight ?? 1)
     : undefined;
@@ -113,7 +130,7 @@ export function gridfinityLayout(design: Omit<GridfinityDesign, "id" | "name">) 
     depth - frontWall - design.rows.length * wall,
     18,
     "Row depths",
-    rowWeights,
+    rowWeights && { weights: rowWeights, wall },
   );
   const rows = design.rows.map((row, index) => {
     const widths = fitDimensions(
@@ -149,8 +166,8 @@ export function gridfinityLayout(design: Omit<GridfinityDesign, "id" | "name">) 
   return {
     width, depth, height, rows, maxStorageDepth,
     payload: {
-      x, y, z,
-      geometry: design.geometry,
+      x, y, z, lipStyle,
+      geometry: wallThickness === undefined ? design.geometry : { ...design.geometry, wallThickness },
       rows: rows.map((row) => ({
         depth: rowWeights ? row.fittedDepth : row.depth,
         compartments: row.compartments.map(({ label, width, depth, storageDepth }) => ({ label, width, depth, storageDepth })),

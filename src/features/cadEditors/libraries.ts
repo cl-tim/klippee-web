@@ -1,5 +1,6 @@
 import { tabLabels } from "../../app/constants";
 import { cadModelAttribution } from "./attribution";
+import { gridfinityLipDescription, gridfinityLipStyles, gridfinityWallThickness } from "./gridfinityDesign";
 import openGridSource from "./scad/opengrid/openGrid.scad?raw";
 import {
   MODEL_CHOICES as exploredUnderwareChoices,
@@ -173,10 +174,11 @@ function baseDivisions(size: number, divisions: ParameterValue): number {
 function gridfinityBinParameters(values: Record<string, ParameterValue>, lite = false): Record<string, CadRenderParameter> {
   const {
     length, div_base_x, div_base_y, gridx, gridy, gridz_define,
-    style_hole, style_tab, enable_lip, enable_scoop, ...settings
+    style_hole, style_tab, lip_style, enable_scoop, ...settings
   } = values;
   const holeStyle = upstreamIndex(GRIDFINITY_BIN_HOLES, style_hole);
   const heightMode = upstreamIndex(GRIDFINITY_HEIGHT_MODES, gridz_define);
+  const includeLip = lip_style !== "None";
   const width = Number(gridx);
   const depth = Number(gridy);
   const divisionsX = baseDivisions(width, div_base_x);
@@ -189,13 +191,14 @@ function gridfinityBinParameters(values: Record<string, ParameterValue>, lite = 
     gridy: depth * divisionsY,
     GRID_DIMENSIONS_MM: pitch,
     BASE_TOP_DIMENSIONS: pitch.map((axis) => axis - 0.5),
-    gridz_define: heightMode === 2 && enable_lip ? 3 : heightMode,
+    gridz_define: heightMode === 2 && includeLip ? 3 : heightMode,
+    lite_lip: lip_style === "Lite",
     style_tab: upstreamIndex(GRIDFINITY_TAB_STYLES, style_tab),
     refined_holes: false,
     magnet_holes: holeStyle > 0,
     screw_holes: holeStyle > 1,
     printable_hole_top: holeStyle === 3,
-    ...(lite ? { style_lip: enable_lip ? 0 : 1, place_tab: 0 } : { include_lip: enable_lip, scoop: enable_scoop ? 1 : 0 }),
+    ...(lite ? { style_lip: includeLip ? 0 : 1, place_tab: 0 } : { include_lip: includeLip, scoop: enable_scoop ? 1 : 0 }),
   };
 }
 
@@ -208,6 +211,12 @@ function gridfinityBaseplateParameters(values: Record<string, ParameterValue>): 
     style_plate: upstreamIndex(GRIDFINITY_PLATE_STYLES, values.style_plate),
   };
 }
+
+const gridfinityWallField = number(
+  "wall_thickness", "Wall thickness (mm)", "Construction",
+  gridfinityWallThickness.default, gridfinityWallThickness.min, gridfinityWallThickness.max, gridfinityWallThickness.step,
+);
+const gridfinityLipField = select("lip_style", "Stacking lip", "Construction", "Full", [...gridfinityLipStyles], gridfinityLipDescription);
 
 const gridfinityModels: CadComponentModel[] = [
   {
@@ -224,7 +233,8 @@ const gridfinityModels: CadComponentModel[] = [
       select("style_tab", "Label tab", "Compartments", "Full", GRIDFINITY_TAB_STYLES,
         "Full spans the compartment. Auto places a shorter shelf based on its column."),
       boolean("enable_scoop", "Scooped floor", "Compartments", true, "Adds the internal fillet that helps parts out."),
-      boolean("enable_lip", "Stacking lip", "Construction", true),
+      gridfinityLipField,
+      gridfinityWallField,
       number("height_internal", "Internal height override", "Construction", 0, 0, 240, 0.5,
         "Millimetres; 0 uses the calculated height."),
       ...gridfinityBaseFields(),
@@ -249,7 +259,8 @@ const gridfinityModels: CadComponentModel[] = [
       number("divy", "Rows", "Compartments", 2, 1, 12, 1),
       select("style_tab", "Label tab", "Compartments", GRIDFINITY_TAB_STYLES[1], GRIDFINITY_TAB_STYLES,
         "Choose where the label shelf sits, or select None."),
-      boolean("enable_lip", "Stacking lip", "Construction", true),
+      gridfinityLipField,
+      gridfinityWallField,
       ...gridfinityBaseFields(),
     ],
     file: "gridfinity-rebuilt-lite.scad",

@@ -71,6 +71,9 @@ Develop and push changes in `cl-tim/klippee-web`, the active repository. The
 private `cl-tim/klippee` repository is retired and archived. Never transfer its
 private Git history into this repository.
 
+After completing and verifying a work item, commit its changes and push the
+commit to `main`.
+
 Keep product guides, operator instructions, contributor documentation, and
 license notices in the public tree. When importing reviewed source, preserve
 these public guides and exclude internal plans, historical QA reports, and

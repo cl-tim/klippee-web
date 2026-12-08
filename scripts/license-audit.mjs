@@ -86,7 +86,10 @@ if (
 ) {
   failures.push("Bundled openGrid source must retain its attribution, license, and supplied-source provenance");
 }
-for (const dependency of ["OpenSCAD", "BOSL2", "build123d", "CadQuery OCP", "OpenCascade Technology", "OCP.wasm", "Pyodide"]) {
+for (const dependency of [
+  "OpenSCAD", "Manifold", "BOSL2", "Pyodide", "build123d", "CadQuery OCP",
+  "Open CASCADE Technology", "OCP.wasm", "lib3mf", "Liberation Sans",
+]) {
   if (!cadNotice.includes(dependency)) failures.push(`server/CAD_NOTICE.md must disclose ${dependency}`);
 }
 

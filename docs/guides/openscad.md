@@ -2,14 +2,17 @@
 
 Klippee includes focused editors for Gridfinity, openGrid, and OpenGrid
 Underware components. Each editor opens with its model library, parameters, 3D
-preview, and STL export in one workspace. The OpenGrid Underware editor includes
-the explored Underware 2.0 and Monokini SCAD sets. The Gridfinity editor uses
-the pinned bin, Lite bin, and baseplate generators from
-[Gridfinity Rebuilt in OpenSCAD 2.0](https://github.com/kennetek/gridfinity-rebuilt-openscad/releases/tag/2.0.0).
-The OpenGrid editor uses the supplied `openGrid.scad` generator by
-BlackjackDuck (Andy), replacing Klippee's earlier approximate panel and
-accessory geometry with its real Full, Lite, print-stack, and fill-space
-options.
+preview, and STL export in one workspace. Gridfinity Bins, Lite Bins, and
+Baseplates use patched [Gridfinity Rebuilt in OpenSCAD 2.0.0](https://github.com/kennetek/gridfinity-rebuilt-openscad/releases/tag/2.0.0)
+sources. OpenGrid uses the supplied `openGrid.scad` generator by BlackjackDuck
+(Andy) for David D.’s design. The OpenGrid Underware Editor includes Underware
+2.0 and Monokini SCAD sources by Hands on Katie and BlackjackDuck.
+
+OpenSCAD runs these sources in a browser worker with the Manifold backend.
+BOSL2 supplies the includes for openGrid, Underware, and Monokini. Klippee’s
+Labelled Bins use build123d and Open CASCADE Technology through Pyodide.
+Three.js renders the resulting mesh in each preview. See [third-party
+libraries and model sources](../reference/third-party.md) for upstream links.
 
 ## Focused Editor Workflow
 
@@ -128,14 +131,15 @@ script policy. The native Python environment supports geometry regression tests.
 The build puts the CAD runtime under `/cad-runtime/v-<digest>/` and embeds
 that path in both browser workers. The digest covers the served files,
 including the filtered archives. An app-only build can reuse the cached
-runtime. A change to a runtime file produces a new path.
+runtime. A change to a runtime file produces a new path. The Worker also serves
+the current runtime at unversioned compatibility URLs for health checks.
 
 ## Licensing
 
-Klippee is licensed under GPL-2.0-or-later. Browser runtime licensing and source
-links are recorded in `NOTICE.md` and `server/CAD_NOTICE.md`. User-provided CAD
-and generated geometry retain their own rights and are never published or
-stored automatically.
+Klippee’s own code is licensed under GPL-2.0-or-later. The [project notices](https://github.com/cl-tim/klippee-web/blob/main/NOTICE.md)
+and [browser CAD runtime notices](https://github.com/cl-tim/klippee-web/blob/main/server/CAD_NOTICE.md)
+list the terms and sources for the bundled libraries, fonts, and models.
+Klippee processes user-provided CAD and generated geometry in the browser.
 
 build123d is Apache-2.0 licensed. Install it locally to run downloaded Python
 source. Converted source inherits the rights of the OpenSCAD script it came from.

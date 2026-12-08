@@ -300,12 +300,12 @@ histories, version ordering, restore/delete and printer sync behavior.
 
 ### Browser CAD
 
-OpenSCAD and build123d/OpenCascade run in dedicated browser workers. OpenSCAD
-flattens source to CSG and renders it to STL. OpenCascade analyzes STEP, IGES,
-and BREP files for native primitives and generates reference geometry for other
-bodies. build123d renders validated reconstruction plans and generates labelled
-Gridfinity trays, including the matching inlay ZIP. The UI previews STL buffers
-with Three.js.
+OpenSCAD and Pyodide run in dedicated browser workers. OpenSCAD flattens source
+to CSG or uses Manifold to generate STL meshes. In Pyodide, Klippee uses
+build123d and CadQuery OCP bindings to Open CASCADE Technology to analyze STEP,
+IGES, and BREP, render reconstruction plans, and generate labelled Gridfinity
+trays with their inlay geometry. Three.js displays the resulting STL meshes.
+See [third-party libraries and model sources](../reference/third-party.md#browser-cad).
 
 The first CAD request loads the pinned assets from the app origin. WebAssembly
 compilation is allowed on the two CAD worker scripts. The app document keeps its

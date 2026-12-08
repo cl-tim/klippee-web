@@ -1,6 +1,6 @@
 # Labelled Gridfinity tray prototype
 
-This local prototype answers whether Replicad can generate the existing labelled 2 × 2 reference tray, display it in Klippee’s STL viewer, and export a printable body and matching inlay from a browser worker. It uses the fixed design in [fixture.json](fixture.json), which matches the CAD service’s inlay fixture.
+This local prototype uses Replicad to generate a labelled 2 × 2 reference tray, display it in Klippee’s STL viewer, and export a body and matching inlay from a browser worker. It uses the fixed design in [fixture.json](fixture.json), which matches the former CAD service’s inlay fixture. The production Labelled Bins editor uses build123d and Open CASCADE Technology through Pyodide. [CAD runtime notices](../../../../server/CAD_NOTICE.md).
 
 ## Run
 
@@ -20,9 +20,9 @@ The comparison uses Chromium installed by `npm run test:ui:smoke:install`. It bl
 
 ## OpenCascade build
 
-Klippee’s policy in `public/_headers` applies to the page, worker script, and runtime module. It blocks dynamic JavaScript evaluation and native WebAssembly compilation through the JavaScript API. The prototype uses Replicad 0.23.1 with the matching `replicad-opencascadejs` 0.23.0 inputs. [Binaryen’s wasm2js](https://github.com/WebAssembly/binaryen#wasm2js) translates the pinned kernel ahead of time, and the build replaces the generated Embind functions that construct code at runtime with ordinary closures. Direct translation produced an empty intersection for overlapping boxes. Redirecting 64-bit floating-point loads and stores through little-endian `DataView` operations preserved the byte addresses and restored the expected 729 mm³ overlap. The minified runtime is 19.8 MiB uncompressed.
+The prototype’s Vite preview applies the baseline CSP from `public/_headers` to the page, worker script, and runtime module. That policy blocks dynamic JavaScript evaluation and native WebAssembly compilation through the JavaScript API. Production permits WebAssembly compilation on its dedicated CAD worker scripts. The prototype uses Replicad 0.23.1 with the matching `replicad-opencascadejs` 0.23.0 inputs. [Binaryen’s wasm2js](https://github.com/WebAssembly/binaryen#wasm2js) translates the pinned kernel ahead of time, and the build replaces the generated Embind functions that construct code at runtime with ordinary closures. Direct translation produced an empty intersection for overlapping boxes. Redirecting 64-bit floating-point loads and stores through little-endian `DataView` operations preserved the byte addresses and restored the expected 729 mm³ overlap. The minified runtime was 19.8 MiB uncompressed in the original run.
 
-## Findings
+## Original comparison results
 
 - Both outputs had a body measuring 83.5 × 83.5 × 17.8 mm and an inlay spanning Z = 12.9–13.5 mm. All four STLs had two incident faces on every edge after rounding vertices to five decimal places, matching the service fixture’s closure check.
 - The browser body measured 58,923.83 mm³ versus 58,925.51 mm³ for the service. The maximum difference between the corresponding X or Y bounds of either label was 0.0115 mm. The browser ZIP was 242,265 bytes versus 184,783 bytes.

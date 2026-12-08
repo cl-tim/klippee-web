@@ -1,6 +1,6 @@
 # UI components
 
-Klippee uses Mantine for application controls and shadcn for composed panels.
+Klippee uses Mantine for application controls and shadcn/ui for composed panels.
 Both use the dark teal theme in `src/app/uiTheme.ts`, mounted once by
 `src/app/UiProvider.tsx`. Body text is 16px; secondary text is 14px. Controls
 use Mantine's medium size, and icon actions have a 44px target.
@@ -9,8 +9,9 @@ use Mantine's medium size, and icon actions have a 44px target.
 
 - Mantine owns the app shell, navigation, buttons, inputs, checkboxes, numeric
   fields, badges, tabs, accordions, alerts, dialogs, and the compact workspace drawer.
-- shadcn's installed Card, Separator, and Skeleton components live in
-  `src/components/ui/`. `components.json` records the registry style and aliases.
+- The checked-in shadcn/ui Card, Separator, and Skeleton live in
+  `src/components/ui/`. They use Tailwind CSS and `cn`, and Separator wraps
+  Radix’s primitive. `components.json` records the registry style and aliases.
 - Shared page headings, search, status panels, and warnings live in
   `src/components/common.tsx`; dialogs use `ModalShell` for consistent widths,
   labeling, focus trapping, Escape dismissal, and focus return.

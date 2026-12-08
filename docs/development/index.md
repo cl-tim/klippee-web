@@ -14,7 +14,7 @@ npm run dev
 
 `npm run setup:dev` installs npm packages, creates `.dev.vars` from `.dev.vars.example`, creates a local Python `.venv`, installs the native CAD test dependencies, and applies local D1 migrations. Chromium is needed once for the startup check.
 
-Run `npm run check` before submitting code. It runs linting, the license audit, production build, Worker smoke tests, UI guardrails, CLI tests, Python service tests, and the Cloudflare/Vite startup check in Chromium.
+Run `npm run check` before submitting code. It runs linting, the license audit, production build, Worker smoke tests, UI guardrails, CLI tests, native Python geometry tests, and the Cloudflare/Vite startup check in Chromium.
 
 CAD tools run in browser workers with assets prepared by `npm run dev` and `npm run build`. When a local D1 error reports a missing table, apply migrations with `npm run db:migrate:local`. See [CAD development](../guides/openscad.md#local-development).
 
@@ -31,7 +31,14 @@ The documentation is built with MkDocs from the pinned `requirements-docs.txt`. 
 - [Web editing and history](web-editing-history.md)
 - [UI components and theme](ui-components.md)
 - [UI visual QA](ui-visual-qa.md)
+- [Third-party libraries and version records](../reference/third-party.md)
 
 ### Dependency overrides
 
-The ESLint dependency tree pins Minimatch to `11.0.3` for [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249). The overrides target ESLint, `@eslint/config-array`, and `@typescript-eslint/typescript-estree`, which still require Minimatch 10. Remove them once all three resolve a patched version without overrides, then verify `npm audit` and `npm run check`. When changing this pin, also verify that ESLint still checks the same files and respects the configured ignore patterns.
+The current npm override replaces Undici `7.30.2` with `7.30.5` for
+Miniflare, Wrangler, and `@cloudflare/workers-utils`. The active overrides are
+in [`package.json`](https://github.com/cl-tim/klippee-web/blob/main/package.json),
+and the resolved Undici, ws, and Minimatch versions are in
+[`package-lock.json`](https://github.com/cl-tim/klippee-web/blob/main/package-lock.json).
+See the [dependency maintenance notes](https://github.com/cl-tim/klippee-web/blob/main/AGENTS.md#npm-overrides)
+for the conditions and checks for removing the override.

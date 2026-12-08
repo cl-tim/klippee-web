@@ -43,11 +43,17 @@ The browser generates the geometry and saves parameter settings for each
 component. OpenGrid opens **Lite Tile**. Underware opens **Straight Channel**
 with the Monokini design selected. For components that have both versions, use
 **Design** to choose between Underware 2.0 and Monokini.
+[CAD libraries and model sources](../reference/third-party.md#browser-cad).
 
 ## Design labelled Gridfinity bins and trays
 
 Gridfinity Editor opens **Bins** by default. The component list also offers
 **Lite Bins**, **Baseplates**, and **Labelled Bins**.
+
+Bins, Lite Bins, and new Labelled Bin designs default to **0.8 mm** for walls
+and dividers. All three bin types offer **Full**, **Lite**, and **None** for the
+stacking lip. Previously saved Labelled Bins use their original thickness
+until you edit **Wall thickness**.
 
 Open **Gridfinity Editor → Labelled Bins**. Use one compartment for a
 standalone bin, or add compartments and rows for a tray that prints as one
@@ -81,5 +87,6 @@ row depths on Auto. Enter a row depth in millimetres to set it explicitly.
   into the slicer together as one object with two parts, and assign the label
   part a second filament. Both parts share the same print coordinates.
 
-The feet and stacking lip follow the reference profiles from the Fusion
-Gridfinity add-in. [Gridfinity Generator by Lev Mishin](https://github.com/Le0Michine/FusionGridfinityGenerator)
+Klippee generates Labelled Bins with build123d. The feet and Full stacking lip
+use reference profiles from the Fusion Gridfinity add-in.
+[Gridfinity Generator by Lev Mishin](https://github.com/Le0Michine/FusionGridfinityGenerator).

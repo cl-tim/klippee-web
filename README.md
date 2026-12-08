@@ -15,9 +15,8 @@ Klippee stores, syncs, and shares Klipper printer configurations. It includes:
   `apply` or `capture`.
 - Browser-based config editing with reviewable changes, recovery history, and
   target-aware printer configuration management.
-- Focused Gridfinity, openGrid, and OpenGrid Underware component editors, plus
-  stateless OpenSCAD and build123d reconstruction, 3D preview, and
-  STL export.
+- Browser-based Gridfinity, openGrid, Underware, and Monokini component editors,
+  plus CAD reconstruction, 3D preview, and STL export.
 - Local-first Klippy log diagnostics with failure classification, MCU and
   thermal telemetry, event timelines, and self-contained HTML reports.
 
@@ -31,12 +30,25 @@ Start with the [Getting started guide](https://cl-tim.github.io/klippee-web/gett
 
 Browse the [full documentation](https://cl-tim.github.io/klippee-web/) or read it locally under [`docs/`](docs/).
 
-## License
+## Technology and credits
 
-Klippee is licensed under GPL-2.0-or-later. Its browser CAD tools use
-OpenSCAD, build123d, and OpenCascade; see [NOTICE.md](NOTICE.md) and
-[`server/CAD_NOTICE.md`](server/CAD_NOTICE.md).
+Klippee uses React, TypeScript, and Vite for the web app, with a Cloudflare
+Worker for the hosted API and Miniflare for self-hosting. Mantine and shadcn/ui
+provide UI components. CodeMirror powers the source editors.
+
+Three.js displays the CAD previews. OpenSCAD with Manifold generates models
+from Gridfinity Rebuilt, openGrid, Underware, and Monokini sources. Klippee’s
+Labelled Bins and CAD reconstruction use build123d and CadQuery OCP bindings
+to Open CASCADE Technology in Pyodide. Replicad is used by a separate local
+prototype.
+
+Klippee’s own code is licensed under [GPL-2.0-or-later](LICENSE). See the
+[third-party library reference](docs/reference/third-party.md) for each
+library’s role and links to dependency pins. [Project notices](NOTICE.md) and
+[CAD runtime notices](server/CAD_NOTICE.md) cover third-party source and
+license details, including the separate licenses for bundled model sources
+and their parts.
 
 ## Development
 
-For local setup and contribution instructions, see [Development](https://cl-tim.github.io/klippee-web/development/). The app uses Node.js, Vite, React, TypeScript, a Cloudflare Worker, and browser CAD workers.
+For local setup and contribution instructions, see [Development](https://cl-tim.github.io/klippee-web/development/).

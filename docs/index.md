@@ -5,6 +5,7 @@ This checkout contains the authoritative documentation for its source version. T
 - [Getting started](getting-started/index.md)
 - [Guides](guides/configuration-workspace.md)
 - [Reference](reference/authentication.md)
+- [Third-party libraries and model sources](reference/third-party.md)
 - [Operations](operations/index.md)
 - [Development](development/index.md)
 

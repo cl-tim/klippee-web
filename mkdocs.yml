@@ -70,6 +70,7 @@ nav:
       - Package format: reference/package-format.md
       - Configuration sync behavior: reference/sync-behavior.md
       - Safety policy: reference/safety-policy.md
+      - Third-party libraries and model sources: reference/third-party.md
   - Operations:
       - Overview: operations/index.md
       - Cloudflare deployment: operations/deployment.md

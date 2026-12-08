@@ -1,4 +1,3 @@
-import { WorkflowButton } from "./WorkflowControls";
 import { useQuery } from "@tanstack/react-query";
 import { Accordion, Badge, Button, Code, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 import { ArrowLeft, Download, FileJson } from "lucide-react";
@@ -67,14 +66,15 @@ export function PublicAssetView() {
   const fileName = `${asset.publicSlug ?? slug}.json`;
 
   return (
-    <Paper component="article" className="public-asset-view" p={{ base: "md", sm: "xl" }} radius="lg" withBorder>
-      <Stack gap="lg">
-        <Group>
-          <Button component={Link} leftSection={<ArrowLeft size={16} />} to="/shared-configs?type=orca" variant="subtle">
+    <Paper component="article" className="public-asset-view" p="lg" radius="lg" withBorder>
+      <Stack gap="md">
+        <PageHeader
+          leading={<Button component={Link} leftSection={<ArrowLeft aria-hidden="true" size={16} />} to="/shared-configs?type=orca" variant="default">
             Browse Orca profiles
-          </Button>
-        </Group>
-        <PageHeader title={asset.title} />
+          </Button>}
+          mb={0}
+          title={asset.title}
+        />
 
         <RiskWarning title="Review before use" warnings={communityRiskWarnings} />
         {asset.printerConfig ? (
@@ -97,7 +97,7 @@ export function PublicAssetView() {
           </Stack>
         ) : null}
 
-        <SimpleGrid component="dl" cols={{ base: 1, sm: 3 }} spacing="lg" m={0}>
+        <SimpleGrid component="dl" cols={{ base: 1, sm: 3 }} spacing="md" m={0}>
           <Stack component="div" gap={4}>
             <Text component="dt" c="dimmed" size="sm" fw={600}>Type</Text>
             <Text component="dd" m={0}>{KIND_LABEL[asset.kind] ?? asset.kind}</Text>
@@ -127,15 +127,14 @@ export function PublicAssetView() {
         ) : null}
 
         <Group gap="xs" wrap="nowrap">
-          <WorkflowButton
-            className="primary-action"
+          <Button
             flex="0 1 auto"
-            leftSection={<Download size={16} />}
+            leftSection={<Download aria-hidden="true" size={16} />}
             onClick={() => downloadBlob(new Blob([asset.content], { type: "application/json" }), fileName)}
             type="button"
           >
             {nativeProfile ? "Download profile for OrcaSlicer" : "Download preset JSON"}
-          </WorkflowButton>
+          </Button>
           {nativeProfile ? <FieldHelp label="Download profile for OrcaSlicer">In Orca’s Klippee tab, open Restore presets and choose the JSON file. Review the local preset it will replace or create.</FieldHelp> : null}
         </Group>
 

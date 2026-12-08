@@ -1,17 +1,17 @@
-import { Alert, Button, Code, Flex, Group, Stack, Text, TextInput, Title, type FlexProps } from "@mantine/core";
+import { Alert, Button, Code, Flex, Group, Stack, Text, TextInput, Title, type FlexProps, type TextInputProps } from "@mantine/core";
 import { ChevronDown, Search, TriangleAlert } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useAppShellContext } from "../app/contexts/useAppShellContext";
 import { cn } from "../lib/utils";
 import { Card, CardContent } from "./ui/card";
 import { HelpRow } from "./FieldHelp";
 
-export function PageHeader({ actions, className, help, leading, px, py, title, titleId }: {
+export function PageHeader({ actions, className, help, leading, mb, px, py, title, titleId }: {
   actions?: ReactNode; className?: string; help?: ReactNode; leading?: ReactNode; title: ReactNode; titleId?: string;
-} & Pick<FlexProps, "px" | "py">) {
+} & Pick<FlexProps, "mb" | "px" | "py">) {
   const heading = <Title order={1} id={titleId} style={{ overflowWrap: "anywhere" }}>{title}</Title>;
   return (
-    <Flex component="header" className={cn("page-header", className)} align={leading ? "center" : "flex-start"} justify="space-between" gap="lg" px={px} py={py} wrap="wrap">
+    <Flex component="header" className={cn("page-header", className)} align={leading ? { base: "stretch", sm: "center" } : "flex-start"} justify="space-between" gap="lg" mb={mb} px={px} py={py} wrap="wrap">
       <Flex
         align={leading ? { base: "flex-start", sm: "center" } : undefined}
         className="page-header-copy"
@@ -46,7 +46,7 @@ export function ActionGroup({ children, className }: { children: ReactNode; clas
   return <Group className={cn("action-group", className)} gap="sm" wrap="wrap">{children}</Group>;
 }
 
-export function SearchField({ className, ...props }: Omit<ComponentProps<"input">, "size"> & { className?: string }) {
+export function SearchField({ className, ...props }: Omit<TextInputProps, "leftSection" | "type">) {
   return <TextInput className={cn("search-box", className)} leftSection={<Search aria-hidden="true" size={18} />} type="search" {...props} />;
 }
 

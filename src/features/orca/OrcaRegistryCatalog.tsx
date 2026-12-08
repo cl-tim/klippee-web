@@ -1,11 +1,10 @@
-import { tabLabels } from "../../app/constants";
 import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Badge, Button, Group, NativeSelect, Paper, SimpleGrid, Stack, Text, TextInput } from "@mantine/core";
+import { Badge, Button, Group, NativeSelect, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { Link } from "react-router";
 import { apiError } from "../../lib/api";
-import { PageHeader } from "../../components/common";
+import { SearchField } from "../../components/common";
 import type { PublicProfileSummary } from "./orcaPublication";
 
 export function OrcaRegistryCatalog() {
@@ -19,9 +18,9 @@ export function OrcaRegistryCatalog() {
       if (!response.ok) throw new Error(await apiError(response, "Could not load shared Orca profiles."));
       return await response.json() as { assets: PublicProfileSummary[]; nextOffset: number | null; nozzleSizes: string[] };
     } });
-  return <Stack gap="lg">
-    <PageHeader title={tabLabels.Registry} help="Printer, filament and process profiles shared by the community. Publish yours from the Orca Workspace." />
-    <SimpleGrid cols={{ base: 1, md: 3 }} style={{ alignItems: "end" }}><TextInput label="Search Orca profiles" placeholder="Name, material or printer" value={query} onChange={event => { setQuery(event.currentTarget.value); setOffset(0); }} />
+  return <Stack gap="md">
+    <SimpleGrid cols={{ base: 1, md: 3 }} spacing="md" style={{ alignItems: "end" }}>
+      <SearchField label="Search Orca profiles" placeholder="Name, material or printer" value={query} onChange={event => { setQuery(event.currentTarget.value); setOffset(0); }} />
       <NativeSelect label="Profile type" value={kind} onChange={event => { setKind(event.currentTarget.value); setOffset(0); }} data={[
         { value: "", label: "All profile types" }, { value: "machine", label: "Printer" }, { value: "filament", label: "Filament" }, { value: "process", label: "Process" }]} />
       <NativeSelect label="Nozzle size" value={nozzle} onChange={event => { setNozzle(event.currentTarget.value); setOffset(0); }} data={[
@@ -37,6 +36,5 @@ export function OrcaRegistryCatalog() {
       {(offset > 0 || profiles.data.nextOffset !== null) && <Group><Button variant="default" disabled={offset === 0 || profiles.isFetching} onClick={() => setOffset(Math.max(0, offset - 24))}>Previous</Button>
         <Button variant="default" disabled={profiles.data.nextOffset === null || profiles.isFetching} onClick={() => setOffset(profiles.data.nextOffset ?? 0)}>Next</Button></Group>}
     </>}
-    <Text size="sm" c="dimmed">Review every setting and custom G-code before use. Community profiles are not tested or endorsed by Klippee.</Text>
   </Stack>;
 }

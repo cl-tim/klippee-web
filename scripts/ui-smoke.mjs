@@ -459,6 +459,57 @@ async function capturePublicDetail(page, state) {
   });
 }
 
+async function captureSharedConfigsLayout(page, state) {
+  await runStep(state, "shared-configs-layout", async () => {
+    await clickTab(page, "Shared Configs");
+    const catalog = page.locator(".registry-view");
+    const title = catalog.getByRole("heading", { name: "Shared Configs", exact: true, level: 1 });
+    const categories = catalog.getByRole("navigation", { name: "Shared Configs category" });
+    const printerSearch = catalog.getByRole("searchbox", { name: "Search packages", exact: true });
+    await printerSearch.waitFor();
+    await catalog.locator(".package-card").first().waitFor();
+    const printerBounds = await Promise.all([title.boundingBox(), categories.boundingBox(), printerSearch.boundingBox()]);
+    await snapshot(page, state, "shared-printer-configs");
+
+    const orcaTab = categories.getByRole("link", { name: "Orca profiles", exact: true });
+    await orcaTab.click();
+    const orcaSearch = catalog.getByRole("searchbox", { name: "Search Orca profiles", exact: true });
+    await orcaSearch.waitFor();
+    const orcaBounds = await Promise.all([title.boundingBox(), categories.boundingBox(), orcaSearch.boundingBox()]);
+    for (const [index, label] of ["title", "category navigation", "search"].entries()) {
+      const printer = printerBounds[index], orca = orcaBounds[index];
+      if (!printer || !orca || Math.abs(printer.x - orca.x) > 2 || Math.abs(printer.y - orca.y) > 2) {
+        throw new Error(`The catalog ${label} shifts when switching between printer configs and Orca profiles`);
+      }
+    }
+    const profileLink = catalog.getByRole("link", { name: "View profile", exact: true });
+    await profileLink.waitFor();
+    await snapshot(page, state, "shared-orca-profiles");
+
+    await profileLink.click();
+    const detail = page.locator(".public-asset-view");
+    const profileTitle = detail.getByRole("heading", { name: "QIDI fine detail", level: 1 });
+    const back = detail.getByRole("link", { name: "Browse Orca profiles", exact: true });
+    await profileTitle.waitFor();
+    const [heading, link] = await Promise.all([profileTitle.boundingBox(), back.boundingBox()]);
+    if (!heading || !link) throw new Error("The shared profile title or back link is missing");
+    const warning = await detail.getByRole("note").boundingBox();
+    if (!warning || Math.abs(link.x - warning.x) > 2) throw new Error("The profile header and body have different left insets");
+    if (["phone-small", "mobile"].includes(state.viewport)) {
+      if (heading.y < link.y + link.height || Math.abs(heading.x - link.x) > 2) {
+        throw new Error("The mobile profile title and back link should stack on the same left edge");
+      }
+    }
+    if (state.viewport === "desktop" && Math.abs(heading.y + heading.height / 2 - link.y - link.height / 2) > 2) {
+      throw new Error("The desktop profile title and back link are vertically misaligned");
+    }
+    await detail.getByRole("button", { name: "Download profile for OrcaSlicer", exact: true }).waitFor();
+    await snapshot(page, state, "shared-orca-profile-detail");
+    await back.click();
+    await orcaSearch.waitFor();
+  });
+}
+
 async function captureAnonymous(page, state) {
   await runStep(state, "anonymous-klipper-workspace", async () => {
     await clickTab(page, "Klipper Workspace");
@@ -1156,6 +1207,7 @@ async function runPersona({ authenticated, baseUrl, persona, registryState, view
     else if (process.env.UI_SMOKE_FEATURE === "orca-library") await captureOrcaLibrary(page, state, authenticated);
     else if (process.env.UI_SMOKE_FEATURE === "orca") await captureOrcaConnection(page, state, authenticated);
     else if (process.env.UI_SMOKE_FEATURE === "account") await captureAccount(page, state, authenticated);
+    else if (process.env.UI_SMOKE_FEATURE === "shared-configs") await captureSharedConfigsLayout(page, state);
     else if (process.env.UI_SMOKE_FEATURE === "diagnostics") await capturePopulatedDiagnostics(page, state);
     else if (process.env.UI_SMOKE_FEATURE === "workspace" && authenticated) await captureWorkspace(page, state);
     else if (["workspace", "public-config"].includes(process.env.UI_SMOKE_FEATURE)) await capturePublicDetail(page, state);

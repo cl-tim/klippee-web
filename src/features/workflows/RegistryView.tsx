@@ -1,6 +1,6 @@
 import { tabLabels } from "../../app/constants";
 import { ArrowLeft } from "lucide-react";
-import { Badge, Button, Group, NativeSelect, UnstyledButton } from "@mantine/core";
+import { Badge, Button, Group, NativeSelect, SimpleGrid, Stack, Text, UnstyledButton } from "@mantine/core";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useState } from "react";
 import { useAppShellContext } from "../../app/contexts/useAppShellContext";
@@ -77,14 +77,15 @@ export function RegistryView({ onConfigure }: { onConfigure: (id: string) => voi
   if (routedPackageId) {
     if (!routedPackage) {
       return (
-        <div className="panel registry-view">
-          <Button component={Link} leftSection={<ArrowLeft aria-hidden="true" size={16} />} to="/shared-configs" variant="default">
-            Back to Shared Configs
-          </Button>
-          <div className="empty-state">
-            {catalogLoading ? "Loading shared configuration…" : "Shared configuration not found."}
-          </div>
-        </div>
+        <Stack className="registry-view" gap="md">
+          <PageHeader
+            leading={<Button component={Link} leftSection={<ArrowLeft aria-hidden="true" size={16} />} to="/shared-configs" variant="default">
+              Back to Shared Configs
+            </Button>}
+            mb={0}
+            title={catalogLoading ? "Loading shared configuration…" : "Shared configuration not found."}
+          />
+        </Stack>
       );
     }
 
@@ -102,39 +103,48 @@ export function RegistryView({ onConfigure }: { onConfigure: (id: string) => voi
     );
   }
 
-  const categories = <Group className="registry-categories" gap="xs" aria-label="Shared Configs category"><Button component={Link} to="/shared-configs" variant={showOrca ? "default" : "light"} aria-current={!showOrca ? "page" : undefined}>Printer configs</Button>
-    <Button component={Link} to="/shared-configs?type=orca" variant={showOrca ? "light" : "default"} aria-current={showOrca ? "page" : undefined}>Orca profiles</Button></Group>;
-  if (showOrca) return <div className="panel registry-view">{categories}<OrcaRegistryCatalog /></div>;
-
-  return (
-    <div className="panel registry-view">
-      {categories}
+  const catalogHeader = (
+    <>
       <PageHeader
-        actions={<Group gap="sm">
-          {authUser && <Button variant="default" onClick={() => setManagingPrivatePackages(true)}>Private packages</Button>}
-          <SearchField
-          aria-label="Search packages"
-          onChange={(event) => setRegistryQuery(event.target.value)}
-          placeholder="Search packages"
-          value={registryQuery}
-        /></Group>}
-        className="registry-header"
+        help="Publish printer configs from Klipper Workspace and printer, filament, and process profiles from Orca Workspace."
+        mb={0}
         title={tabLabels.Registry}
       />
-      {privatePackageStatus && !routinePrivateStatus && <p role="status">{privatePackageStatus}</p>}
-
+      <SimpleGrid aria-label="Shared Configs category" cols={2} component="nav" spacing="xs" w={{ base: "100%", xs: "fit-content" }}>
+        <Button aria-current={!showOrca ? "page" : undefined} component={Link} to="/shared-configs" variant={showOrca ? "default" : "light"}>
+          Printer configs
+        </Button>
+        <Button aria-current={showOrca ? "page" : undefined} component={Link} to="/shared-configs?type=orca" variant={showOrca ? "light" : "default"}>
+          Orca profiles
+        </Button>
+      </SimpleGrid>
       <RiskWarning
         collapsible
-        title="Community configs require review"
-        warnings={[
+        title={showOrca ? "Community profiles require review" : "Community configs require review"}
+        warnings={showOrca ? [
+          "Shared profiles from the community are untested by Klippee.",
+          "Review every setting and custom G-code before use.",
+        ] : [
           "Shared configs may be published by community members and are not tested or endorsed by Klippee.",
           "Review every setting before installing; incorrect pins, heaters, motion limits, or macros can damage a printer.",
         ]}
       />
+    </>
+  );
 
-      <NativeSelect label="Filter packages by tag" maw={320} value={registryTag}
-        onChange={event => setRegistryTag(event.currentTarget.value)}
-        data={[{ value: "all", label: "All tags" }, ...registryTags.filter(tag => tag !== "all").map(tag => ({ value: tag, label: tag }))]} />
+  if (showOrca) return <Stack className="registry-view" gap="md">{catalogHeader}<OrcaRegistryCatalog /></Stack>;
+
+  return (
+    <Stack className="registry-view" gap="md">
+      {catalogHeader}
+      <SimpleGrid cols={{ base: 1, md: 3 }} spacing="md" style={{ alignItems: "end" }}>
+        <SearchField label="Search packages" onChange={(event) => setRegistryQuery(event.target.value)} value={registryQuery} />
+        <NativeSelect label="Filter packages by tag" value={registryTag}
+          onChange={event => setRegistryTag(event.currentTarget.value)}
+          data={[{ value: "all", label: "All tags" }, ...registryTags.filter(tag => tag !== "all").map(tag => ({ value: tag, label: tag }))]} />
+        {authUser && <Group><Button variant="default" onClick={() => setManagingPrivatePackages(true)}>Private packages</Button></Group>}
+      </SimpleGrid>
+      {privatePackageStatus && !routinePrivateStatus && <Text role="status">{privatePackageStatus}</Text>}
 
       <div className="package-grid" aria-live="polite">
         {registryPackages.length === 0 ? (
@@ -183,6 +193,6 @@ export function RegistryView({ onConfigure }: { onConfigure: (id: string) => voi
         ))}
       </div>
       <PrivatePackagesModal open={managingPrivatePackages} onClose={() => setManagingPrivatePackages(false)} onDeleted={forgetDeletedPrivatePackage} />
-    </div>
+    </Stack>
   );
 }

@@ -37,7 +37,7 @@ describe("Orca public catalog", () => {
     expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument();
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Nozzle size" }), "0.2");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Profile type" }), "machine");
-    await userEvent.type(screen.getByRole("textbox", { name: "Search Orca profiles" }), "QIDI");
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search Orca profiles" }), "QIDI");
     await waitFor(() => expect(fetcher).toHaveBeenCalledWith(expect.stringContaining("q=QIDI&kind=machine&nozzle=0.2"), expect.anything()));
   });
 });

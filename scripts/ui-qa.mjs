@@ -435,7 +435,7 @@ assert(
   "Adding a printer should confirm its identity before creating the profile",
 );
 assert(css.includes("--control-height: 2.75rem") && css.includes("--text-body: 1rem") && css.includes("--text-secondary: 0.875rem"), "Readable shared type and control sizing tokens are missing");
-assert(registryView.includes('className="panel registry-view"'), "Registry should use its bounded catalog layout");
+assert(registryView.includes('className="registry-view"'), "Registry should use its bounded catalog layout");
 assert(
   css.includes(".registry-view") && css.includes("width: min(100%, 1180px)"),
   "Registry catalog must stay contained on wide screens",

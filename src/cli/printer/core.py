@@ -36,7 +36,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
 
 
-CLI_VERSION = "2026.11.23"
+CLI_VERSION = "2026.12.13"
 MAX_CLI_BYTES = 2_000_000
 OFFICIAL_UPGRADE_BASE_URL = "https://klippee.xyz"
 WORKSPACE_IGNORE_CONTENT = "# Klippee local state contains sync credentials.\n*\n"

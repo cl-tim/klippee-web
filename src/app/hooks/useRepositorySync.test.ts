@@ -5,6 +5,7 @@ import { AccountStorageProvider } from "../contexts/AccountStorageContext";
 import { repositoryFilesRevision } from "../../repositoryRevision";
 import type { HistoryVersion, PrinterState } from "../../types";
 import type { PrinterRecord } from "../types";
+import { useDraftSync, type DraftStageResult } from "./useDraftSync";
 import { useRepositorySync } from "./useRepositorySync";
 import { TestUiProvider } from "../../test/uiTestUtils";
 
@@ -71,6 +72,54 @@ afterEach(() => {
 });
 
 describe("browser repository draft staging", () => {
+  it.each([0, 408, 503, 409])("handles a queued edit after a failed save (status %i)", async (status) => {
+    const first = Promise.withResolvers<Response>();
+    const baseline = await repositoryFilesRevision(files);
+    const edit = [{ ...files[0], content: "first edit" }];
+    const latest = [{ ...files[0], content: "latest edit" }];
+    const revision = await repositoryFilesRevision(latest);
+    const fetchMock = vi.fn()
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(Response.json({ desired: { createdAt: latestVersion.createdAt, revision, pending: true } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const props = options({
+      activeRepositoryId: null,
+      selectedPrinter: { ...selectedPrinter, workspaceBaseRevision: baseline },
+    });
+    const { result, rerender } = renderHook((draft: typeof files) => {
+      const sync = useRepositorySync(props);
+      useDraftSync({
+        scope: "printer-1:repo-1", repositoryId: "repo-1", enabled: !sync.syncConflict,
+        files: draft, baseline, stage: sync.stageRepositoryConfig, onError: props.setRepoStatus,
+      });
+      return sync;
+    }, { initialProps: [], wrapper: accountStorageWrapper });
+    await waitFor(() => expect(result.current).not.toBeNull());
+    vi.useFakeTimers();
+    rerender(edit);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    });
+    rerender(latest);
+    await act(() => vi.advanceTimersByTimeAsync(1500));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      if (status === 0) first.reject(new TypeError("offline"));
+      else first.resolve(Response.json(status === 409 ? { code: "desired_configuration_conflict" } : {}, { status }));
+    });
+
+    if (status === 409) {
+      expect(result.current.syncConflict).toBe(true);
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } else {
+      await vi.waitFor(() => expect(result.current.pendingConfiguration?.revision).toBe(revision));
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ baseRevision: baseline, files: latest });
+    }
+  });
+
   it("keeps review paused when a previously queued save acknowledges late", async () => {
     let complete!: (value: Response) => void;
     const fetchMock = vi.fn(() => new Promise<Response>(resolve => { complete = resolve; }));
@@ -79,7 +128,7 @@ describe("browser repository draft staging", () => {
     const { result } = renderHook(() => useRepositorySync(options({ activeRepositoryId: null,
       selectedPrinter: { ...selectedPrinter, workspaceBaseRevision: "sha256:base" }, setPrinters })), { wrapper: accountStorageWrapper });
     await waitFor(() => expect(result.current).not.toBeNull());
-    let pending!: Promise<boolean>;
+    let pending!: Promise<DraftStageResult>;
     act(() => { pending = result.current.stageRepositoryConfig("repo-1", files); });
     act(() => result.current.pauseSyncForReview());
     await act(async () => { complete(Response.json({ desired: { createdAt: "2026-11-02T00:00:00Z", revision: "sha256:late" } })); await pending; });
@@ -114,7 +163,7 @@ describe("browser repository draft staging", () => {
     const { result } = renderHook(() => useRepositorySync(options({ activeRepositoryId: null,
       selectedPrinter: { ...selectedPrinter, workspaceBaseRevision: "sha256:base" }, setPrinters })), { wrapper: accountStorageWrapper });
     await waitFor(() => expect(result.current).not.toBeNull());
-    let older!: Promise<boolean>;
+    let older!: Promise<DraftStageResult>;
     act(() => { older = result.current.stageRepositoryConfig("repo-1", files); });
     await act(() => result.current.stageRepositoryConfig("repo-1", files));
     expect(result.current.syncConflict).toBe(true);
@@ -190,10 +239,10 @@ describe("browser repository draft staging", () => {
     })), { wrapper: accountStorageWrapper });
     await waitFor(() => expect(result.current).not.toBeNull());
 
-    let saved = true;
+    let saved!: DraftStageResult;
     await act(async () => { saved = await result.current.stageRepositoryConfig("repo-1", files); });
 
-    expect(saved).toBe(false);
+    expect(saved.status).toBe("blocked");
     expect(result.current.syncConflict).toBe(true);
     expect(setRepoStatus).toHaveBeenCalledWith(expect.stringContaining("revision did not match"));
     expect(setPrinters).not.toHaveBeenCalled();
@@ -241,7 +290,7 @@ describe("browser repository draft staging", () => {
     vi.useFakeTimers();
     rerender({ repositoryId: "repo-1" });
 
-    let stage!: Promise<boolean>;
+    let stage!: Promise<DraftStageResult>;
     let poll!: Promise<void>;
     act(() => {
       stage = result.current.stageRepositoryConfig("repo-1", files);
@@ -249,7 +298,7 @@ describe("browser repository draft staging", () => {
     });
     await act(async () => {
       finishStage(Response.json({ desired: { createdAt: "2026-11-02T00:00:00Z", revision, pending: true } }));
-      expect(await stage).toBe(true);
+      expect(await stage).toEqual({ status: "saved", revision });
     });
     await act(async () => {
       finishPoll(Response.json({ printer: selectedPrinter, pendingConfiguration: null }));

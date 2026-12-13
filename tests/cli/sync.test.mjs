@@ -625,6 +625,7 @@ it("records a sync baseline and refuses to overwrite changed config paths", asyn
   const appliedReports = [];
   let pushCapture = null;
   let lastPushedFiles = null;
+  let pendingDraft = false;
   let pushRequestCount = 0;
 
   const server = await startServer(async (request, response) => {
@@ -675,7 +676,11 @@ it("records a sync baseline and refuses to overwrite changed config paths", asyn
       }
       pushCapture = payload;
       if (lastPushedFiles && JSON.stringify(lastPushedFiles) === JSON.stringify(payload.files)) {
-        sendJson(response, 200, { unchanged: true, version: { files: payload.files, version_number: 3 } });
+        sendJson(response, 200, {
+          unchanged: true,
+          version: { files: payload.files, version_number: 3, revision: "sha256:physical" },
+          desired: { pending: pendingDraft, revision: pendingDraft ? "sha256:draft" : "sha256:physical" },
+        });
         return;
       }
       lastPushedFiles = payload.files;
@@ -790,12 +795,21 @@ it("records a sync baseline and refuses to overwrite changed config paths", asyn
     assert.doesNotMatch(unchangedCapture.stdout, /"content"/);
     assert.equal(pushRequestCount, 2);
 
+    pendingDraft = true;
+    const repeatedCapture = await run(python, [cli, "capture"], { env });
+    assert.equal(repeatedCapture.status, 0, repeatedCapture.stderr || repeatedCapture.stdout);
+    assert.match(repeatedCapture.stdout, /printer configuration was already recorded/i);
+    assert.match(repeatedCapture.stdout, /cloud draft is still pending/i);
+    assert.doesNotMatch(repeatedCapture.stdout, /already identical|"content"/);
+    assert.match(await readFile(join(config, ".klippee", "last-sync"), "utf8"), /^revision=sha256:physical$/m);
+    pendingDraft = false;
+
     await writeFile(join(config, "printer.cfg"), "[include extra.cfg]\n[printer]\nlocal = changed\n# verbose change\n");
     const notedCapture = await run(python, [cli, "capture", "--note", "Detailed capture"], { env });
     assert.equal(notedCapture.status, 0, notedCapture.stderr || notedCapture.stdout);
     assert.match(notedCapture.stdout, /Captured: 2 configuration files/);
     assert.doesNotMatch(notedCapture.stdout, /"content"/);
-    assert.equal(pushRequestCount, 3);
+    assert.equal(pushRequestCount, 4);
 
     await writeFile(join(config, "printer.cfg"), "[include extra.cfg]\n[printer]\nlocal = changed again\n");
     const failedCapture = await run(python, [cli, "capture", "--note", "Server rejects"], { env });

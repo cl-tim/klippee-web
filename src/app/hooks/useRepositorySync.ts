@@ -1,3 +1,4 @@
+import type { DraftStageResult } from "./useDraftSync";
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { cloudFetch } from "../cloudFetch";
 import { powershellQuote, shellCommandQuote } from "../helpers";
@@ -386,8 +387,10 @@ export function useRepositorySync({
 
   // Stage the current desired configuration without creating a version. A
   // physical printer captures it as a version only when it applies (server-side).
-  async function stageRepositoryConfig(targetRepositoryId: string, files: ConfigFile[], review?: { baseRevision: string | null }) {
-    if (activeSelection.current !== selection) return false;
+  async function stageRepositoryConfig(
+    targetRepositoryId: string, files: ConfigFile[], review?: { baseRevision: string | null },
+  ): Promise<DraftStageResult> {
+    if (activeSelection.current !== selection) return { status: "blocked" };
     const requestSequence = ++stageSequence.current;
     const key = workspaceBaselineKey(targetRepositoryId);
     let baseRevision: string | null;
@@ -404,12 +407,12 @@ export function useRepositorySync({
       baseRevision = latestVersion ? await repositoryFilesRevision(latestVersion.files) : null;
     }
 
-    if (activeSelection.current !== selection || stageSequence.current !== requestSequence) return false;
+    if (activeSelection.current !== selection || stageSequence.current !== requestSequence) return { status: "blocked" };
     const result = await cloudFetch<StageRepositoryResponse>(`/api/repos/${targetRepositoryId}/pending`, {
       method: "PUT",
       json: { baseRevision, files },
     });
-    if (activeSelection.current !== selection || stageSequence.current !== requestSequence) return false;
+    if (activeSelection.current !== selection || stageSequence.current !== requestSequence) return { status: "blocked" };
     if (!result.ok) {
       if (result.status === 409 && result.data?.code === "desired_configuration_conflict") {
         const message = "Draft conflict: another editor changed the desired configuration; reload before retrying";
@@ -426,24 +429,25 @@ export function useRepositorySync({
             : "Draft could not be saved to the printer repository",
         );
       }
-      return false;
+      const temporary = result.status === 0 || result.status === 408 || result.status >= 500;
+      return { status: temporary ? "retryable" : "blocked" };
     }
 
     if (!result.data || result.data.desired === undefined
       || (files.length > 0 && (!result.data.desired || typeof result.data.desired.revision !== "string"))) {
       setRepoStatus("Draft save returned an invalid response");
-      return false;
+      return { status: "blocked" };
     }
     const nextRevision = result.data.desired?.revision ?? null;
     if (files.length > 0 || result.data.desired?.pending === true) {
       const expectedRevision = await repositoryFilesRevision(files);
-      if (activeSelection.current !== selection || stageSequence.current !== requestSequence) return false;
+      if (activeSelection.current !== selection || stageSequence.current !== requestSequence) return { status: "blocked" };
       if (nextRevision !== expectedRevision) {
         const message = "Draft conflict: the saved configuration revision did not match; reload before retrying";
         setSyncConflictScope(scope);
         setRepoStatus(message);
         setSyncStatus(message);
-        return false;
+        return { status: "blocked" };
       }
     }
     // Invalidate polls started while the write was in flight.
@@ -466,7 +470,7 @@ export function useRepositorySync({
       : "Draft saved for printer apply";
     setSyncStatus(status);
     setRepoStatus(status);
-    return true;
+    return { status: "saved", revision: nextRevision };
   }
 
   useEffect(() => {

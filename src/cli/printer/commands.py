@@ -707,9 +707,12 @@ def cmd_capture(args: list[str]) -> int:
     })
     write_sync_baseline(config)
     report_host_info(config)
-    unchanged = response.get("unchanged") is True if isinstance(response, dict) else False
-    if unchanged:
-        print("Result: desired configuration was already identical")
+    pending_draft = config.client_mode == "printer" and desired_payload.get("pending") is True
+    if response.get("unchanged") is True:
+        if pending_draft:
+            print("Result: printer configuration was already recorded")
+        else:
+            print("Result: desired configuration was already identical")
     else:
         file_label = "file" if len(files) == 1 else "files"
         print(f"Captured: {len(files)} configuration {file_label}")
@@ -717,4 +720,6 @@ def cmd_capture(args: list[str]) -> int:
             print(f"Result:   {target_label(config, status)} is now the last confirmed printer configuration")
         else:
             print("Result:   draft updated; the physical printer has not applied it")
+    if pending_draft:
+        print("A cloud draft is still pending. Run 'klippee check --diff' to review it.")
     return 0

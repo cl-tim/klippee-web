@@ -403,13 +403,17 @@ export function useKlippeeApp(authSession: AuthSession) {
     clearSyncConflict();
     setRepoStatus("Reviewed configuration staged for printer apply");
   }
+  async function stageReviewedWorkspace(id: string, files: ConfigFile[], baseRevision: string | null) {
+    const result = await stageRepositoryConfig(id, files, { baseRevision });
+    return result.status === "saved";
+  }
   const reviewScope = `${authUser?.id}:${selectedPrinterId}:${activeRepositoryId}`;
   const {
     workspaceConflictReview, workspaceConflictBusy, workspaceConflictStatus,
     reviewWorkspaceConflict: loadWorkspaceConflictReview, resolveWorkspaceConflict, closeWorkspaceConflictReview,
   } = useWorkspaceConflict({
     scope: reviewScope, getSnapshot: getWorkspaceReviewSnapshot,
-    stage: (id, files, revision) => stageRepositoryConfig(id, files, { baseRevision: revision }),
+    stage: stageReviewedWorkspace,
     adopt: adoptStagedWorkspace,
   });
   const {
@@ -418,7 +422,7 @@ export function useKlippeeApp(authSession: AuthSession) {
   } = useHistoryFileRestore({
     scope: reviewScope, getSnapshot: getWorkspaceReviewSnapshot,
     pause: pauseRepositoryStaging, conflict: pauseSyncForReview,
-    stage: (id, files, revision) => stageRepositoryConfig(id, files, { baseRevision: revision }),
+    stage: stageReviewedWorkspace,
     adopt: adoptStagedWorkspace,
   });
   async function reviewWorkspaceConflict() {

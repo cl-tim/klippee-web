@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runPythonCad, runScad, type CadRenderResult } from "../cad/browserCad";
 import { downloadBlob } from "../../rendering";
+import * as modelSources from "./modelSources";
 import { ParametricCadEditor } from "./ParametricCadEditor";
 import { renderWithUi } from "../../test/uiTestUtils";
 
@@ -61,6 +62,22 @@ describe("focused CAD editors", () => {
     expect(within(screen.getByRole("group", { name: "Row 1 (front)" })).getByRole("textbox", { name: "Compartment 1 label" })).toHaveValue("Short screws");
     expect(wall()).toHaveValue("1.35");
     expect(lip()).toHaveValue("Lite");
+  });
+
+  it("retries a failed source download before sending a preview to the worker", async () => {
+    const load = vi.spyOn(modelSources, "loadModelSources").mockRejectedValueOnce(new Error("Model unavailable"));
+    try {
+      renderWithUi(<ParametricCadEditor kind="opengrid" />);
+      expect(await screen.findByRole("alert")).toHaveTextContent("Model unavailable");
+      expect(runScad).not.toHaveBeenCalled();
+
+      await userEvent.click(screen.getByRole("button", { name: "Retry preview" }));
+      await screen.findByText(/Preview ready/);
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(runScad).toHaveBeenCalledTimes(1);
+    } finally {
+      load.mockRestore();
+    }
   });
 
   it("exports a selected parametric component through the shared STL lifecycle", async () => {
@@ -188,6 +205,7 @@ describe("focused CAD editors", () => {
     renderWithUi(<ParametricCadEditor kind="gridfinity" />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Gridfinity Editor" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Gridfinity Rebuilt in OpenSCAD by kennetek" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Lite Bins", exact: true }));
     const wall = screen.getByRole("textbox", { name: "Wall thickness (mm)" });
     expect(wall).toHaveValue("0.8");
@@ -259,7 +277,8 @@ describe("focused CAD editors", () => {
       "Lite Tile", "Full Tile", "Fill-space Layout",
     ]);
     expect(components.getByRole("button", { name: "Lite Tile", exact: true })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("1 pre-loaded SCAD file")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "openGrid generator by BlackjackDuck (Andy)" })).toHaveAttribute("href",
+      "https://github.com/AndyLevesque/QuackWorks/tree/main/openGrid");
 
     await userEvent.click(screen.getByRole("button", { name: /Full tile/i }));
     const width = screen.getByRole("textbox", { name: "Width", exact: true });
@@ -308,7 +327,7 @@ describe("focused CAD editors", () => {
     renderWithUi(<ParametricCadEditor kind="underware" />);
 
     expect(screen.getByRole("heading", { level: 1, name: "OpenGrid Underware Editor" })).toBeInTheDocument();
-    expect(screen.getByText("32 pre-loaded SCAD files")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Monokini by Hands on Katie and BlackjackDuck" })).toBeInTheDocument();
     const componentNavigation = screen.getByRole("navigation", { name: "OpenGrid Underware Editor components" });
     const components = within(componentNavigation);
     const straight = components.getByRole("button", { name: "Straight Channel", exact: true });
@@ -320,7 +339,11 @@ describe("focused CAD editors", () => {
     expect(designs).toHaveValue("monokini-i-channel");
     expect(within(designs).getAllByRole("option").map((option) => option.textContent)).toEqual(["Underware 2.0", "Monokini"]);
     await waitFor(() => expect(runScad).toHaveBeenLastCalledWith(
-      expect.objectContaining({ mainFile: "monokini_I_channel.scad", mode: "preview" }), expect.any(AbortSignal),
+      expect.objectContaining({
+        mainFile: "monokini_I_channel.scad",
+        mode: "preview",
+        files: [expect.objectContaining({ name: "monokini_I_channel.scad" })],
+      }), expect.any(AbortSignal),
     ));
 
     await userEvent.selectOptions(designs, "i-channel");

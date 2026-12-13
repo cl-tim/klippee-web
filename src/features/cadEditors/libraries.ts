@@ -1,7 +1,6 @@
 import { tabLabels } from "../../app/constants";
 import { cadModelAttribution } from "./attribution";
 import { gridfinityLipDescription, gridfinityLipStyles, gridfinityWallThickness } from "./gridfinityDesign";
-import openGridSource from "./scad/opengrid/openGrid.scad?raw";
 import {
   MODEL_CHOICES as exploredUnderwareChoices,
   MODELS as exploredUnderwareModels,
@@ -13,11 +12,6 @@ import {
 } from "./underwareModels";
 
 export type CadEditorKind = "gridfinity" | "opengrid" | "underware";
-
-export type CadSourceFile = {
-  name: string;
-  source: string;
-};
 
 export type CadRenderParameter = ParameterValue | CadRenderParameter[];
 
@@ -31,7 +25,6 @@ export type CadComponentModel = {
   fixedValues?: Record<string, ParameterValue>;
   id: string;
   name: string;
-  requiredFiles?: string[];
   renderParameters?: (values: Record<string, ParameterValue>) => Record<string, CadRenderParameter>;
   shortName: string;
   variantKey?: string;
@@ -43,7 +36,6 @@ export type CadEditorLibrary = {
   id: CadEditorKind;
   models: CadComponentModel[];
   componentChoices?: CadComponentModel[];
-  sourceFiles: CadSourceFile[];
   storageKey: string;
   title: string;
 };
@@ -128,13 +120,6 @@ const GRIDFINITY_BIN_HOLES = [
 ];
 const GRIDFINITY_PLATE_STYLES = ["Thin", "Weighted", "Skeletonized"];
 const GRIDFINITY_PLATE_HOLES = ["None", "Countersink", "Counterbore"];
-
-const gridfinitySourceFiles = Object.entries(import.meta.glob<string>("./scad/gridfinity/**/*.scad", {
-  eager: true,
-  import: "default",
-  query: "?raw",
-})).map(([path, source]) => ({ name: path.slice("./scad/gridfinity/".length), source }));
-const GRIDFINITY_SHARED_FILES = gridfinitySourceFiles.map(({ name }) => name).filter((name) => name.startsWith("src/"));
 
 function upstreamIndex(options: string[], value: ParameterValue): number {
   const index = options.indexOf(String(value));
@@ -242,7 +227,6 @@ const gridfinityModels: CadComponentModel[] = [
     file: "gridfinity-rebuilt-bins.scad",
     id: "gridfinity-rebuilt-bin",
     name: "Bins",
-    requiredFiles: ["gridfinity-rebuilt-bins.scad", ...GRIDFINITY_SHARED_FILES],
     renderParameters: gridfinityBinParameters,
     shortName: "Bins",
   },
@@ -266,7 +250,6 @@ const gridfinityModels: CadComponentModel[] = [
     file: "gridfinity-rebuilt-lite.scad",
     id: "gridfinity-rebuilt-lite-bin",
     name: "Lite Bins",
-    requiredFiles: ["gridfinity-rebuilt-lite.scad", ...GRIDFINITY_SHARED_FILES],
     renderParameters: (values) => gridfinityBinParameters(values, true),
     shortName: "Lite Bins",
   },
@@ -288,7 +271,6 @@ const gridfinityModels: CadComponentModel[] = [
     file: "gridfinity-rebuilt-baseplate.scad",
     id: "gridfinity-rebuilt-baseplate",
     name: "Baseplates",
-    requiredFiles: ["gridfinity-rebuilt-baseplate.scad", ...GRIDFINITY_SHARED_FILES],
     renderParameters: gridfinityBaseplateParameters,
     shortName: "Baseplates",
   },
@@ -366,7 +348,6 @@ const openGridModels: CadComponentModel[] = [
     fixedValues: { Fill_Space_Mode: "None", Full_or_Lite: "Lite" },
     id: "opengrid-lite-tile",
     name: "openGrid Lite Tile",
-    requiredFiles: ["openGrid.scad"],
     shortName: "Lite Tile",
   },
   {
@@ -379,7 +360,6 @@ const openGridModels: CadComponentModel[] = [
     fixedValues: { Fill_Space_Mode: "None", Full_or_Lite: "Full" },
     id: "opengrid-full-tile",
     name: "openGrid Full Tile",
-    requiredFiles: ["openGrid.scad"],
     shortName: "Full Tile",
   },
   {
@@ -407,20 +387,9 @@ const openGridModels: CadComponentModel[] = [
     file: "openGrid.scad",
     id: "opengrid-fill-space",
     name: "openGrid Fill-space Layout",
-    requiredFiles: ["openGrid.scad"],
     shortName: "Fill-space Layout",
   },
 ];
-
-const underwareSources = {
-  ...import.meta.glob("./scad/underware/*.scad", { eager: true, import: "default", query: "?raw" }),
-  ...import.meta.glob("./scad/monokini/*.scad", { eager: true, import: "default", query: "?raw" }),
-} as Record<string, string>;
-
-const underwareSourceFiles = Object.entries(underwareSources).map(([path, source]) => ({
-  name: path.split("/").slice(-1)[0] ?? path,
-  source,
-}));
 
 function underwareModel(model: ExploredUnderwareModel): CadComponentModel {
   return {
@@ -443,7 +412,6 @@ export const cadEditorLibraries: Record<CadEditorKind, CadEditorLibrary> = {
     description: "Generate bins, baseplates, and custom labelled trays.",
     id: "gridfinity",
     models: gridfinityModels,
-    sourceFiles: gridfinitySourceFiles,
     storageKey: "klippee.cad-editor.gridfinity-rebuilt.v2",
     title: tabLabels.Gridfinity,
   },
@@ -452,9 +420,6 @@ export const cadEditorLibraries: Record<CadEditorKind, CadEditorLibrary> = {
     description: "Generate real Full and Lite openGrid tiles using BlackjackDuck's supplied OpenSCAD model.",
     id: "opengrid",
     models: openGridModels,
-    sourceFiles: [
-      { name: "openGrid.scad", source: openGridSource },
-    ],
     storageKey: "klippee.cad-editor.opengrid-blackjackduck.v1",
     title: tabLabels.OpenGrid,
   },
@@ -464,7 +429,6 @@ export const cadEditorLibraries: Record<CadEditorKind, CadEditorLibrary> = {
     id: "underware",
     models: exploredUnderwareModels.map(underwareModel),
     componentChoices: exploredUnderwareChoices.map(underwareModel),
-    sourceFiles: underwareSourceFiles,
     storageKey: "klippee.cad-editor.underware.v1",
     title: tabLabels.Underware,
   },

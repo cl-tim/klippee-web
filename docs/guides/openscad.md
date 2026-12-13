@@ -8,6 +8,7 @@ sources. OpenGrid uses the supplied `openGrid.scad` generator by BlackjackDuck
 (Andy) for David D.’s design. The OpenGrid Underware Editor includes Underware
 2.0 and Monokini SCAD sources by Hands on Katie and BlackjackDuck.
 
+Klippee loads the selected model and its shared SCAD files on demand.
 OpenSCAD runs these sources in a browser worker with the Manifold backend.
 BOSL2 supplies the includes for openGrid, Underware, and Monokini. Klippee’s
 Labelled Bins use build123d and Open CASCADE Technology through Pyodide.

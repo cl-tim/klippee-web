@@ -20,11 +20,20 @@ import {
   type CadComponentModel,
   type CadEditorKind,
 } from "./libraries";
+import { loadModelSources } from "./modelSources";
 import { ParameterControl } from "./ParameterControl";
 import { GridfinityBinEditor } from "./GridfinityBinEditor";
 import { HelpRow } from "../../components/FieldHelp";
 import { FormSections } from "../../components/FormSections";
 import type { ParameterField, ParameterValue } from "./underwareModels";
+
+type ModelRequest = Omit<ScadRequest, "files"> & { kind: CadEditorKind };
+
+async function renderModel({ kind, ...request }: ModelRequest, signal: AbortSignal) {
+  const files = await loadModelSources(kind, request.mainFile);
+  signal.throwIfAborted();
+  return runScad<CadRenderResult>({ ...request, files }, signal);
+}
 
 type ParameterValues = Record<string, ParameterValue>;
 
@@ -118,20 +127,18 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
   const designs = library.models.filter((candidate) => (candidate.variantKey ?? candidate.id) === componentKey);
   const parameters = parametersByModel[model.id];
 
-  const request = useMemo<ScadRequest>(() => ({
-    files: model.requiredFiles
-      ? library.sourceFiles.filter(({ name }) => model.requiredFiles?.includes(name))
-      : library.sourceFiles,
+  const request = useMemo<ModelRequest>(() => ({
+    kind,
     mainFile: model.file,
     parameters: renderParametersFor(model, parameters),
     mode: "preview",
     repairStlFacets: kind === "gridfinity",
-  }), [kind, library.sourceFiles, model, parameters]);
-  const preview = useCadPreview(labelledBins ? null : request, runScad<CadRenderResult>, model.id);
+  }), [kind, model, parameters]);
+  const preview = useCadPreview(labelledBins ? null : request, renderModel, model.id);
   const buffer = preview.result?.buffer ?? null;
   const duration = preview.result?.duration;
   const cadExport = useCadExport({
-    render: (_mode: "export", signal) => runScad<CadRenderResult>({ ...request, mode: "export" }, signal),
+    render: (_mode: "export", signal) => renderModel({ ...request, mode: "export" }, signal),
     download: ({ buffer: stl }) => downloadBlob(new Blob([stl], { type: "model/stl" }), `${model.id}.stl`),
     onStart: () => { setExportStatus(""); setExportError(""); },
     onSuccess: () => setExportStatus("STL exported"),
@@ -249,9 +256,7 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
           {!visibleModels.length && <Text className="cad-empty-search" c="dimmed">No matching components.</Text>}
         </nav>
         <footer className="cad-editor-attribution">
-          <span>
-            {library.sourceFiles.length} pre-loaded SCAD {library.sourceFiles.length === 1 ? "file" : "files"}
-          </span>
+          <span>{library.models.length} SCAD designs</span>
           {library.attribution.map((item) => (
             <a href={item.url} key={item.url} rel="noreferrer" target="_blank">{item.label}</a>
           ))}

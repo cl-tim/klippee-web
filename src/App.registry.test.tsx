@@ -47,6 +47,7 @@ describe("App registry and publishing", () => {
       publicSlug: "registry-only-package-0123456789abcdef",
       sourcePackageId: privatePackage.id,
       tags: ["public"],
+      tracksAppliedConfiguration: true,
     };
     fetchState.user = { avatarUrl: null, displayName: "Tester", id: "u1", providers: [] };
     stubApiRoutes((url) => {
@@ -62,6 +63,8 @@ describe("App registry and publishing", () => {
     render(<App />);
 
     await waitFor(() => expect(screen.getAllByText("Registry-only package")).toHaveLength(1));
+    const card = screen.getByRole("button", { name: /Registry-only package/ });
+    expect(within(card).getByText("Community")).toBeInTheDocument();
     const tags = screen.getByRole("combobox", { name: "Filter packages by tag" });
     expect(within(tags).queryByRole("option", { name: "private" })).not.toBeInTheDocument();
     expect(within(tags).getByRole("option", { name: "public" })).toBeInTheDocument();
@@ -164,6 +167,7 @@ describe("App registry and publishing", () => {
     render(<App />);
 
     expect(await screen.findByText("A newer applied configuration is still private")).toBeInTheDocument();
+    expect(screen.getByText(/printer configuration last approved by its owner/)).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("button", { name: "Edit listing" }));
     await userEvent.click(screen.getByRole("button", { name: "Help for Edit public listing" }));
     expect(screen.getByText(/Saving does not approve or change the public configuration files/)).toBeInTheDocument();

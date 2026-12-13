@@ -6,8 +6,6 @@ const textSourcePaths = {
   app: "src/App.tsx",
   appConstants: "src/app/constants.ts",
   authPanel: "src/features/workflows/AuthPanel.tsx",
-  cadModelAttribution: "src/features/cadEditors/attribution.ts",
-  cadEditorLibraries: "src/features/cadEditors/libraries.ts",
   cadParameterControl: "src/features/cadEditors/ParameterControl.tsx",
   pythonCad: "server/browser_cad.py",
   openScadWorker: "src/features/cad/openScad.worker.ts",
@@ -20,7 +18,6 @@ const textSourcePaths = {
   openScadView: "src/features/openscad/OpenScadView.tsx",
   openScadWorkspaceStorage: "src/features/openscad/workspaceStorage.ts",
   orcaWorkspaceView: "src/features/workflows/OrcaWorkspaceView.tsx",
-  packageActions: "src/app/hooks/usePackageActions.ts",
   printerCatalog: "src/orcaPrinterCatalog.ts",
   printerDetailsModal: "src/features/workflows/PrinterDetailsModal.tsx",
   printerManagement: "src/features/workflows/printerManagement.ts",
@@ -66,8 +63,6 @@ const {
   appConstants,
   appIcon,
   authPanel,
-  cadEditorLibraries,
-  cadModelAttribution,
   cadParameterControl,
   pythonCad,
   openScadWorker,
@@ -81,7 +76,6 @@ const {
   openScadView,
   openScadWorkspaceStorage,
   orcaWorkspaceView,
-  packageActions,
   printerCatalog,
   printerDetailsModal,
   printerManagement,
@@ -181,46 +175,7 @@ assert(!app.includes("function WorkflowView"), "Old setup WorkflowView scaffold 
 assert(app.includes("PrinterDetailsModal"), "Printer name and description editing should happen in a modal");
 
 assert(workflowViews.includes('"slicer-editor"'), "Workspace editor pane surface is missing");
-assert(
-  slicerWorkspaceEditor.includes("Publish to Shared Configs")
-    && registryPublisherModal.includes('"registry-publisher-modal"')
-    && registryPublisherModal.includes("Publish to Shared Configs")
-    && registryPublisherModal.includes("Approve and republish")
-    && !slicerWorkspaceEditor.includes("registry-publish-card"),
-  "Workspace publishing must open from the editor header in a dedicated registry publisher",
-);
-assert(
-  !registryPublisherModal.includes("Use package")
-    && !registryPublisherModal.includes("Create package")
-    && !registryPublisherModal.includes("Search packages"),
-  "Removed package browsing and private-build controls must not return to the workspace",
-);
-assert(
-  registryPublisherModal.includes("Only printer-applied configurations are published. Draft edits stay private.")
-    && registryPublisherModal.includes("RegistryAutoUpdateSettings")
-    && registryPublisherModal.includes("Automatic updates paused")
-    && !registryPublisherModal.includes("updates the public files automatically"),
-  "Registry publishing must offer explicit opt-in automatic updates and keep drafts private",
-);
-assert(
-  registryPublisherModal.includes("Applied configuration")
-    && registryPublisherModal.includes("Applied candidate source for")
-    && registryPublisherModal.includes("scanPublicConfigFiles(publicationCandidate?.files ?? [])")
-    && !registryPublisherModal.includes("scanPublicConfigFiles(pendingWorkspaceFiles)")
-    && !registryPublisherModal.includes("scanConfigFiles(pendingWorkspaceFiles)"),
-  "Registry publishing must visibly review and scan the exact applied candidate",
-);
-assert(
-  packageActions.includes("files: candidate.files")
-    && packageActions.includes("variablesFromFiles(candidate.files, [])")
-    && packageActions.includes("expectedAppliedVersionId"),
-  "Linked publication must save and compare-and-swap the reviewed applied candidate",
-);
-assert(
-  workflowViews.includes('pkg.tracksAppliedConfiguration ? "Community" : pkg.version')
-    && workflowViews.includes("Shows the printer configuration last approved by its owner"),
-  "Linked public workspace listings must use the Community label and explain their approval behavior",
-);
+// App.registry and the registry component tests check the reviewed candidate and publish requests.
 assert(app.includes("<OpenScadView"), "OpenSCAD Studio route is missing");
 assert(
   app.includes("<ScadToBuild123dView")
@@ -243,21 +198,7 @@ assert(
     && app.includes('<ParametricCadEditor key={`underware-${navigationKey}`} kind="underware" />'),
   "Gridfinity, OpenGrid, and OpenGrid Underware routes must use the focused CAD editor",
 );
-// CAD editor interaction tests exercise the preview and export requests.
-assert(
-  cadEditorLibraries.includes('id: "gridfinity-rebuilt-bin"')
-    && cadEditorLibraries.includes('id: "gridfinity-rebuilt-lite-bin"')
-    && cadEditorLibraries.includes('id: "gridfinity-rebuilt-baseplate"')
-    && cadEditorLibraries.includes("attribution: cadModelAttribution.gridfinity")
-    && cadModelAttribution.includes("Gridfinity Rebuilt in OpenSCAD by kennetek")
-    && cadEditorLibraries.includes('id: "opengrid-lite-tile"')
-    && cadEditorLibraries.includes('id: "opengrid-full-tile"')
-    && cadEditorLibraries.includes("attribution: cadModelAttribution.opengrid")
-    && cadModelAttribution.includes("BlackjackDuck (Andy)")
-    && cadEditorLibraries.includes('exploredUnderwareModels.map(underwareModel)')
-    && cadEditorLibraries.includes('import.meta.glob("./scad/monokini/*.scad"'),
-  "Focused CAD libraries must preload Gridfinity, OpenGrid, Underware 2.0, and Monokini components",
-);
+// Model sources, attribution, previews and exports are exercised in the CAD editor tests.
 assert(
   css.includes(".cad-editor-workspace")
     && css.includes("grid-template-columns: minmax(250px, 0.78fr) minmax(420px, 1.55fr) minmax(280px, 0.9fr)")
@@ -499,4 +440,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 
-console.log("ok - UI guardrails for auth gating, modal layering, editor, registry publishing, log diagnostics, OpenSCAD, CSS tokens, and responsive breakpoints");
+console.log("ok - UI guardrails for architecture, static assets, CSS tokens, and responsive breakpoints");

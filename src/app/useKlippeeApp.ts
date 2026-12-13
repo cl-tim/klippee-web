@@ -12,8 +12,6 @@ import { cloudFetch } from "./cloudFetch";
 import { loadPackageWithFiles } from "./packageDetails";
 import {
   parseAppStateResponse,
-  parseCompanionAssetResponse,
-  parseCompanionAssetsResponse,
   parsePrivatePackagesResponse,
   parseRepoListResponse,
   verifyRepositoryVersionsResponse,
@@ -26,8 +24,7 @@ import {
 } from "./workspaceReconciliation";
 import type { AuthSession } from "./hooks/useAuthSession";
 import { cloudAppStatesEqual, useCloudAppState } from "./hooks/useCloudAppState";
-import { useCompanionAssets } from "./hooks/useCompanionAssets";
-import { useCompanionAssetDeletion } from "./hooks/useCompanionAssetDeletion";
+import { useCompanionAssetManager } from "./hooks/useCompanionAssetManager";
 import { usePackageActions } from "./hooks/usePackageActions";
 import { usePersistedState } from "./hooks/usePersistedState";
 import { usePrinters } from "./hooks/usePrinters";
@@ -42,7 +39,6 @@ import { useWorkspaceAnalysis } from "./hooks/useWorkspaceAnalysis";
 import { pathTabs, protectedTabs, tabPaths } from "./constants";
 import type {
   CloudState,
-  CompanionAssetImport,
   PackageDraft,
   PendingConfigImport,
   PrinterRecord,
@@ -68,7 +64,7 @@ import {
   type VariableValues,
 } from "../rendering";
 import { useAccountStorage } from "./contexts/useAccountStorage";
-import type { CompanionAsset, ConfigFile, ConfigPackage, HistoryVersion, PrinterState } from "../types";
+import type { ConfigFile, ConfigPackage, HistoryVersion, PrinterState } from "../types";
 
 function tabFromPath(pathname: string): Tab {
   if (matchPath("/packages/:packageId", pathname)) {
@@ -168,7 +164,6 @@ export function useKlippeeApp(authSession: AuthSession) {
     startingPrivatePackages,
   );
   const [privatePackageStatus, setPrivatePackageStatus] = useState("Sign in to sync private packages");
-  const [companionAssetStatus, setCompanionAssetStatus] = useState("Sign in to sync companion assets");
   const [buildStatus, setBuildStatus] = useState("");
   const [packageDraft, setPackageDraft] = usePersistedState<PackageDraft>("packageDraft", {
     description: "Private reusable config package built from the current workspace.",
@@ -253,7 +248,6 @@ export function useKlippeeApp(authSession: AuthSession) {
     // logout; do not wait for the auth state re-render to close that window.
     printerCloudQueue.setAuthUserId(null);
     setCloudBootstrapUserId(null);
-    setCompanionAssetStatus("Sign in to sync companion assets");
     setPrivatePackageStatus("Sign in to sync private packages");
   }
 
@@ -295,29 +289,27 @@ export function useKlippeeApp(authSession: AuthSession) {
   const {
     companionAssetDraft,
     companionAssets,
+    companionAssetStatus,
     editingCompanionAssetId,
-    addImportedCompanionAssets,
-    assignCompanionAssetsToPrinter: assignCompanionAssetsToPrinterLocally,
-    deleteCompanionAsset: deleteCompanionAssetLocally,
+    assignCompanionAssetsToPrinter,
+    deleteCompanionAsset,
+    importCompanionAssets,
+    loadCompanionAssetsFromCloud,
     loadCompanionAssetForEdit,
-    saveCompanionAsset: saveCompanionAssetLocally,
+    publishSelectedCompanionAsset,
+    saveCompanionAsset,
     selectedCompanionAsset,
     selectedCompanionAssetId,
-    setCompanionAssets,
     setSelectedCompanionAssetId,
     startNewCompanionAsset,
     updateCompanionAssetDraft,
     updateCompanionAssetStructured,
-  } = useCompanionAssets(startingCompanionAssets, null);
-  const pendingCompanionWrites = useRef(new Map<string, number>());
-  const deleteCompanionAsset = useCompanionAssetDeletion({
-    authUser, assets: companionAssets, isBusy: id => pendingCompanionWrites.current.has(id),
-    setStatus: setCompanionAssetStatus,
-    removeLocal: id => {
-      deleteCompanionAssetLocally(id);
-      setPrivatePackages(current => current.map(pkg => pkg.companionAssetIds?.includes(id)
-        ? { ...pkg, companionAssetIds: pkg.companionAssetIds.filter(assetId => assetId !== id) } : pkg));
-    },
+  } = useCompanionAssetManager({
+    authUser,
+    initialAssets: startingCompanionAssets,
+    onDeleted: (id) => setPrivatePackages((current) => current.map((pkg) => pkg.companionAssetIds?.includes(id)
+      ? { ...pkg, companionAssetIds: pkg.companionAssetIds.filter((assetId) => assetId !== id) }
+      : pkg)),
   });
   const linkedCompanionAssets = useMemo(
     () => companionAssets.filter((asset) => selectedPackage?.companionAssetIds?.includes(asset.id)),
@@ -594,29 +586,6 @@ export function useKlippeeApp(authSession: AuthSession) {
       packagesFromCloud.length === 0
         ? "No cloud private packages yet"
         : `Loaded ${packagesFromCloud.length} private package${packagesFromCloud.length === 1 ? "" : "s"}`,
-    );
-  }
-
-  async function loadCompanionAssetsFromCloud() {
-    const result = await cloudFetch("/api/companion-assets", {
-      onStatus: setCompanionAssetStatus,
-      validate: parseCompanionAssetsResponse,
-      messages: {
-        pending: "Loading companion assets",
-        fail: "Companion asset load failed",
-        error: "Companion asset load unavailable",
-      },
-    });
-    if (!result.ok || !result.data) {
-      return;
-    }
-
-    const assetsFromCloud = result.data.assets;
-    setCompanionAssets(assetsFromCloud);
-    setCompanionAssetStatus(
-      assetsFromCloud.length === 0
-        ? "No cloud companion assets yet"
-        : `Loaded ${assetsFromCloud.length} companion asset${assetsFromCloud.length === 1 ? "" : "s"}`,
     );
   }
 
@@ -940,146 +909,6 @@ export function useKlippeeApp(authSession: AuthSession) {
 
   function selectPreviewFile(path: string) {
     setSelectedFilePath(path);
-  }
-
-  /** Include queued imports so a later save cannot undo an earlier deletion. */
-  function markCompanionWrites(ids: string[], delta: 1 | -1) {
-    for (const id of ids) {
-      const pending = (pendingCompanionWrites.current.get(id) ?? 0) + delta;
-      if (pending > 0) pendingCompanionWrites.current.set(id, pending);
-      else pendingCompanionWrites.current.delete(id);
-    }
-  }
-
-  /** Replace one asset in the list with its cloud-saved counterpart. */
-  function replaceSavedCompanionAsset(id: string, saved: CompanionAsset) {
-    setCompanionAssets((current) => current.map((candidate) => (
-      candidate.id === id ? saved : candidate
-    )));
-  }
-
-  /** POST one asset to the cloud and adopt the stored copy on success. */
-  async function pushCompanionAssetToCloud(
-    asset: CompanionAsset,
-    messages: { pending: string; fail: string; error: string },
-  ) {
-    markCompanionWrites([asset.id], 1);
-    try {
-      const result = await cloudFetch("/api/companion-assets", {
-        method: "POST",
-        json: { asset },
-        onStatus: setCompanionAssetStatus,
-        validate: parseCompanionAssetResponse,
-        messages,
-      });
-      if (!result.ok || !result.data) {
-        return false;
-      }
-      replaceSavedCompanionAsset(asset.id, result.data.asset);
-      return true;
-    } finally {
-      markCompanionWrites([asset.id], -1);
-    }
-  }
-
-  async function saveCompanionAsset() {
-    const asset = saveCompanionAssetLocally();
-    if (!asset) {
-      return;
-    }
-
-    if (!authUser) {
-      setCompanionAssetStatus("Saved locally");
-      return;
-    }
-
-    const synced = await pushCompanionAssetToCloud(asset, {
-      pending: "Saving companion asset",
-      fail: "Companion asset save failed",
-      error: "Companion asset save unavailable",
-    });
-    if (synced) {
-      setCompanionAssetStatus("Saved to cloud");
-    }
-  }
-
-  async function importCompanionAssets(inputs: CompanionAssetImport[]) {
-    const created = addImportedCompanionAssets(inputs);
-    if (!created.length) return;
-
-    if (!authUser) {
-      setCompanionAssetStatus(`Imported ${created.length} preset${created.length === 1 ? "" : "s"} locally`);
-      return;
-    }
-
-    const queuedIds = created.map(asset => asset.id);
-    markCompanionWrites(queuedIds, 1);
-    let saved = 0;
-    try {
-      for (const asset of created) {
-        const synced = await pushCompanionAssetToCloud(asset, {
-          pending: `Uploading ${asset.title}`,
-          fail: "Preset upload failed",
-          error: "Preset upload unavailable",
-        });
-        if (synced) {
-          saved += 1;
-        }
-      }
-    } finally { markCompanionWrites(queuedIds, -1); }
-    setCompanionAssetStatus(`Imported ${created.length} preset${created.length === 1 ? "" : "s"} (${saved} synced)`);
-  }
-
-  async function assignCompanionAssetsToPrinter(printerId: string, ids: string[]) {
-    const updated = assignCompanionAssetsToPrinterLocally(printerId, ids);
-    if (!updated.length || !authUser) return;
-    const queuedIds = updated.map(asset => asset.id);
-    markCompanionWrites(queuedIds, 1);
-    try {
-      for (const asset of updated) {
-        await pushCompanionAssetToCloud(asset, {
-          pending: `Assigning ${asset.title}`,
-          fail: "Preset assignment failed",
-          error: "Preset assignment unavailable",
-        });
-      }
-    } finally { markCompanionWrites(queuedIds, -1); }
-  }
-
-  async function publishSelectedCompanionAsset() {
-    if (!authUser) {
-      setCompanionAssetStatus("Sign in to publish assets");
-      return;
-    }
-    if (!selectedCompanionAsset) {
-      setCompanionAssetStatus("Select an asset to publish");
-      return;
-    }
-
-    const publishingAssetId = selectedCompanionAsset.id;
-    markCompanionWrites([publishingAssetId], 1);
-    try {
-      const result = await cloudFetch(
-        `/api/companion-assets/${encodeURIComponent(selectedCompanionAsset.id)}/publish`,
-        {
-          method: "POST",
-          onStatus: setCompanionAssetStatus,
-          validate: parseCompanionAssetResponse,
-          messages: {
-            pending: "Publishing companion asset",
-            fail: "Companion asset publish failed",
-            error: "Companion asset publish unavailable",
-          },
-        },
-      );
-      if (!result.ok || !result.data) {
-        return;
-      }
-      replaceSavedCompanionAsset(selectedCompanionAsset.id, result.data.asset);
-      setCompanionAssetStatus(result.data.shareUrl ? `Published: ${result.data.shareUrl}` : "Published");
-    } finally {
-      markCompanionWrites([publishingAssetId], -1);
-    }
   }
 
   function bindRepositoryToSelectedPrinter(nextRepositoryId: string | null) {

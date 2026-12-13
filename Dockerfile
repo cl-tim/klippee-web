@@ -10,7 +10,7 @@ COPY src ./src
 COPY worker ./worker
 COPY public ./public
 COPY plugins/orcaslicer/capture_core.py plugins/orcaslicer/restore_core.py plugins/orcaslicer/klippee_plugin.py plugins/orcaslicer/klippee_plugin.html ./plugins/orcaslicer/
-COPY scripts/build-orca-plugin.mjs scripts/prepare-browser-cad.mjs ./scripts/
+COPY scripts/build-orca-plugin.mjs scripts/build-printer-cli.mjs scripts/prepare-browser-cad.mjs ./scripts/
 COPY server/browser_cad.py server/build123d_runner.py server/cad_geometry.py server/gridfinity_layout.py server/gridfinity_runner.py server/scad_to_build123d.py ./server/
 COPY wrangler.jsonc ./
 RUN npm run build && npm prune --omit=dev --offline --no-audit

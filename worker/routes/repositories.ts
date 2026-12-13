@@ -12,7 +12,7 @@ import { createRepositoryForkPlan } from "../repositoryFork";
 import { loadRepositoryFiles, repositoryFilesRevision, storeRepositoryFiles, type RepositoryBlobCache } from "../repositoryFiles";
 import { findRepositoryRestoreVersions, restoreRepositoryFileIntoLatest } from "../repositoryRestoration";
 import { buildRepositorySyncStatus } from "../repositorySyncStatus";
-import { desiredConfigurationDescriptor, loadDesiredConfiguration } from "../desiredConfiguration";
+import { desiredConfigurationDescriptor, loadDesiredConfiguration, stageDesiredFiles } from "../desiredConfiguration";
 import { createRepositoryVersionFromFiles, hydrateRepositoryVersions } from "../repositoryVersions";
 import { maxRepositoriesPerUser, storageQuotaExceeded } from "../storageLimits";
 import type { D1Client, StoredConfigFile } from "../types";
@@ -430,31 +430,23 @@ export const stageRepositoryPending = withOwnedRepository("write", async (reques
     }, { status: 409 });
   }
 
-  // A staged browser draft is one mutable, size-bounded D1 value. Keeping it
-  // inline means repeatedly replacing a draft cannot strand a new immutable R2
-  // blob on every edit; only retained repository versions use blob storage.
-  const filesJson = files.length > 0 ? JSON.stringify(files) : null;
-  const timestamp = nowIso();
-  const staged = await RepositoryRepository.stagePending(db, {
-    repositoryId, filesJson, pendingUpdatedAt: filesJson ? timestamp : null, updatedAt: timestamp,
-    expectedPending: desired?.pendingFilesJson ?? null, expectedLatest: repo.latest_version_id,
+  const staged = await stageDesiredFiles(db, {
+    repositoryId, files, desired, latestVersionId: repo.latest_version_id,
   });
-  if ((staged.meta.changes ?? 0) < 1) {
-    const current = await loadDesiredConfiguration(env, repositoryId, db);
-    if (current === "invalid") {
-      return json({ error: "Stored desired configuration is invalid" }, { status: 422 });
-    }
-    return json({
-      baseline: { revision: baseRevision },
-      code: "desired_configuration_conflict",
-      current: current ? desiredConfigurationDescriptor(current) : null,
-      error: "Desired configuration changed while this browser draft was being saved",
-    }, { status: 409 });
-  }
-
   const nextDesired = await loadDesiredConfiguration(env, repositoryId, db);
   if (nextDesired === "invalid") {
     return json({ error: "Stored desired configuration is invalid" }, { status: 422 });
+  }
+  // A successful conditional write can be followed by a second writer before
+  // this response is assembled. Never acknowledge that second revision as the
+  // result of this request: the browser submitted a specific immutable hash.
+  if (!staged || (files.length ? nextDesired?.revision !== incomingRevision : nextDesired?.pending)) {
+    return json({
+      baseline: { revision: baseRevision },
+      code: "desired_configuration_conflict",
+      current: nextDesired ? desiredConfigurationDescriptor(nextDesired) : null,
+      error: "Desired configuration changed while this browser draft was being saved",
+    }, { status: 409 });
   }
   return json({
     desired: nextDesired ? desiredConfigurationDescriptor(nextDesired) : null,

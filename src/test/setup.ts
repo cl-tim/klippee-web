@@ -16,6 +16,11 @@ Object.defineProperty(window, "matchMedia", {
     addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
   })),
 });
+// CodeMirror measures a selection after edits. jsdom has no layout engine.
+if (!Range.prototype.getClientRects) {
+  Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+  Range.prototype.getBoundingClientRect = () => new DOMRect();
+}
 globalThis.ResizeObserver = class {
   observe() {}
   unobserve() {}

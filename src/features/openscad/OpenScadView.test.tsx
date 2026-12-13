@@ -1,7 +1,9 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountStorageProvider } from "../../app/contexts/AccountStorageContext";
 import { runPythonCad, runScad } from "../cad/browserCad";
+import { downloadBlob } from "../../rendering";
 import { OpenScadView } from "./OpenScadView";
 import { renderWithUi } from "../../test/uiTestUtils";
 
@@ -10,6 +12,7 @@ vi.mock("./OpenScadViewer", () => ({
 }));
 
 vi.mock("../cad/browserCad", () => ({ runPythonCad: vi.fn(), runScad: vi.fn() }));
+vi.mock("../../rendering", () => ({ downloadBlob: vi.fn() }));
 
 async function renderOpenScadView() {
   const result = renderWithUi(
@@ -58,6 +61,19 @@ describe("OpenSCAD workspace panels", () => {
     });
     expect(screen.getByRole("combobox", { name: "Entry file" })).toHaveValue("model.scad");
     expect(screen.queryByText("Starter template")).not.toBeInTheDocument();
+  });
+
+  it("exports the active OpenSCAD workspace through the shared STL lifecycle", async () => {
+    const engine = vi.mocked(runScad);
+    await renderOpenScadView();
+
+    await userEvent.click(screen.getByRole("button", { name: "Export STL" }));
+
+    await waitFor(() => expect(engine).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mode: "export", mainFile: "model.scad" }), expect.any(AbortSignal),
+    ));
+    expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "model.stl");
+    expect(screen.getByRole("status")).toHaveTextContent("Normal STL exported");
   });
 
   it("imports dropped SCAD files and makes the first one active", async () => {

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  parseForkResponse,
   parseLogoutResponse,
   parsePrinterPublicationCandidateResponse,
   parsePublicPackageApprovalStatusResponse,
@@ -91,45 +90,6 @@ describe("content-addressed repository history", () => {
     expect(await verifyRepositoryVersionsResponse(verifiedResponse)).not.toBeNull();
     expect(await verifyRepositoryVersionsResponse({
       ...verifiedResponse, blobs: { [actualHash]: content.replace("printer", "plinter") },
-    })).toBeNull();
-  });
-});
-
-describe("parseForkResponse", () => {
-  const forkVersion = {
-    created_at: "2026-08-11T00:00:00.000Z",
-    files: [{ content: "[printer]\n", path: "printer.cfg", public: false, role: "printer" }],
-    id: "version-fork",
-    message: "Fork from source-printer version 3",
-    previous_version_id: null,
-    source: "fork",
-    version_number: 1,
-  };
-
-  it("accepts a fork response with repository metadata and the seeded version", () => {
-    expect(parseForkResponse({
-      repository: { id: "repo-fork", name: "printer-fork-abc" },
-      version: forkVersion,
-    })).toEqual({
-      repository: { id: "repo-fork", name: "printer-fork-abc" },
-      version: forkVersion,
-    });
-  });
-
-  it("rejects responses missing the repository or with a malformed version", () => {
-    expect(parseForkResponse(null)).toBeNull();
-    expect(parseForkResponse({ version: forkVersion })).toBeNull();
-    expect(parseForkResponse({
-      repository: { id: "repo-fork" },
-      version: forkVersion,
-    })).toBeNull();
-    expect(parseForkResponse({
-      repository: { id: "repo-fork", name: "printer-fork-abc" },
-      version: { ...forkVersion, version_number: "1" },
-    })).toBeNull();
-    expect(parseForkResponse({
-      repository: { id: "repo-fork", name: "printer-fork-abc" },
-      version: { ...forkVersion, files: "printer.cfg" },
     })).toBeNull();
   });
 });

@@ -11,6 +11,7 @@ const venvPython =
 
 const python = existsSync(venvPython) ? venvPython : process.env.PYTHON || "python";
 const commands = {
+  "check-gridfinity-layout": ["-B", "-m", "server.tests.check_gridfinity_layout"],
   "test-orca": ["-B", "-m", "unittest", "discover", "--start-directory", "plugins/orcaslicer", "--pattern", "test_*.py"],
   // Discovery rather than a named module, so new server/tests files are picked
   // up by `npm run check` without editing this list.

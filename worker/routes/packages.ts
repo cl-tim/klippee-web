@@ -40,10 +40,9 @@ import { loadRepositoryFiles } from "../repositoryFiles";
 import {
   PackageRenderLimitError,
   PackageVariableInputError,
-  renderPackageFiles,
+  renderAndValidatePackageFiles,
   renderValuesForBody,
   safeZipFilename,
-  unresolvedTemplateVariables,
 } from "../packageRendering";
 import { variableSchemaFromFiles } from "../packageVariables";
 import { enforceRateLimit } from "../rateLimit";
@@ -54,7 +53,6 @@ import {
   parseConfigPackage,
   publicPackageForPublish,
   sanitizePublicPackageVariables,
-  validatePackageVariables,
 } from "../validation";
 import { createZip } from "../zip";
 import { requireUser } from "./auth";
@@ -621,60 +619,44 @@ export async function getPackage(env: Env, id: string) {
   return json({ package: pkg });
 }
 
-export async function renderPackagePreview(request: Request, env: Env, id: string) {
+async function preparePackageRender(request: Request, env: Env, id: string, mode: "preview" | "download") {
   const limited = await enforceRateLimit(
-    env.PACKAGE_RATE_LIMITER,
-    request,
-    "pkg-preview",
-    "Package render limit reached. Try again shortly.",
+    env.PACKAGE_RATE_LIMITER, request, `pkg-${mode}`, "Package render limit reached. Try again shortly.",
   );
-  if (limited) {
-    return limited;
-  }
-
+  if (limited) return limited;
   const pkg = await findPackage(env, id);
-  if (!pkg) {
-    return json({ error: "Package not found" }, { status: 404 });
-  }
+  if (!pkg) return json({ error: "Package not found" }, { status: 404 });
 
-  const parsedBody = await readJsonBody(request);
-  if (!parsedBody.ok) {
-    return parsedBody.response;
-  }
-  const body = parsedBody.value;
-
-  let values: VariableValues;
   try {
-    values = await renderValuesForBody(request, env, pkg, body, { allowSecrets: false });
-  } catch (error) {
-    if (error instanceof PackageVariableInputError) {
-      return packageVariableInputResponse(error);
+    let values: VariableValues;
+    if (mode === "download" && request.method === "GET") {
+      if (pkg.variables.some(variable => (variable.secret || variable.type === "secret") && variable.required)) {
+        return json({ error: "Secret package variables require POST rendering" }, { status: 400 });
+      }
+      const url = new URL(request.url);
+      values = Object.fromEntries(pkg.variables
+        .filter(variable => !variable.secret && variable.type !== "secret")
+        .map(variable => [variable.name, url.searchParams.get(variable.name) ?? undefined]));
+    } else {
+      const body = await readJsonBody(request);
+      if (!body.ok) return body.response;
+      values = await renderValuesForBody(request, env, pkg, body.value, { allowSecrets: mode === "download" });
     }
+    return { pkg, values, ...renderAndValidatePackageFiles(pkg, values) };
+  } catch (error) {
+    if (error instanceof PackageVariableInputError) return packageVariableInputResponse(error);
+    if (error instanceof PackageRenderLimitError) return packageRenderLimitResponse(error);
     throw error;
   }
-  const errors = validatePackageVariables(pkg, values);
-  let renderedFiles: ConfigPackage["files"];
-  try {
-    renderedFiles = renderPackageFiles(pkg.files, values);
-  } catch (error) {
-    if (error instanceof PackageRenderLimitError) {
-      return packageRenderLimitResponse(error);
-    }
-    throw error;
-  }
-  const files = renderedFiles.map((file) => {
-    return {
-      content: file.content,
-      path: file.path,
-      role: file.role,
-      unresolvedVariables: unresolvedTemplateVariables(file.content),
-    };
-  });
-  const unresolvedVariables = Array.from(new Set(files.flatMap((file) => file.unresolvedVariables)));
+}
 
+export async function renderPackagePreview(request: Request, env: Env, id: string) {
+  const result = await preparePackageRender(request, env, id, "preview");
+  if (result instanceof Response) return result;
+  const { pkg, errors, renderedFiles, unresolvedVariables } = result;
   return json({
     errors,
-    files,
+    files: renderedFiles,
     ok: Object.keys(errors).length === 0 && unresolvedVariables.length === 0,
     package: {
       id: pkg.id,
@@ -690,62 +672,9 @@ export async function renderPackagePreview(request: Request, env: Env, id: strin
 }
 
 export async function downloadPackageZip(request: Request, env: Env, id: string) {
-  const limited = await enforceRateLimit(
-    env.PACKAGE_RATE_LIMITER,
-    request,
-    "pkg-download",
-    "Package download limit reached. Try again shortly.",
-  );
-  if (limited) {
-    return limited;
-  }
-
-  const pkg = await findPackage(env, id);
-  if (!pkg) {
-    return json({ error: "Package not found" }, { status: 404 });
-  }
-
-  let values: VariableValues = {};
-  if (request.method === "GET") {
-    if (pkg.variables.some((variable) => (variable.secret || variable.type === "secret") && variable.required)) {
-      return json({ error: "Secret package variables require POST rendering" }, { status: 400 });
-    }
-
-    const url = new URL(request.url);
-    values = Object.fromEntries(
-      pkg.variables
-        .filter((variable) => !variable.secret && variable.type !== "secret")
-        .map((variable) => [variable.name, url.searchParams.get(variable.name) ?? undefined]),
-    );
-  } else {
-    const parsedBody = await readJsonBody(request);
-    if (!parsedBody.ok) {
-      return parsedBody.response;
-    }
-    const body = parsedBody.value;
-    try {
-      values = await renderValuesForBody(request, env, pkg, body, { allowSecrets: true });
-    } catch (error) {
-      if (error instanceof PackageVariableInputError) {
-        return packageVariableInputResponse(error);
-      }
-      throw error;
-    }
-  }
-  const errors = validatePackageVariables(pkg, values);
-  let renderedFiles: ConfigPackage["files"];
-  try {
-    renderedFiles = renderPackageFiles(pkg.files, values);
-  } catch (error) {
-    if (error instanceof PackageRenderLimitError) {
-      return packageRenderLimitResponse(error);
-    }
-    throw error;
-  }
-  const unresolvedVariables = Array.from(
-    new Set(renderedFiles.flatMap((file) => unresolvedTemplateVariables(file.content))),
-  );
-
+  const result = await preparePackageRender(request, env, id, "download");
+  if (result instanceof Response) return result;
+  const { pkg, values, errors, renderedFiles, unresolvedVariables } = result;
   if (Object.keys(errors).length > 0 || unresolvedVariables.length > 0) {
     return json(
       {

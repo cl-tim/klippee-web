@@ -183,28 +183,6 @@ export function parseRepositoryCreateResponse(
   return { repository: { id: repo.id, name: repo.name } };
 }
 
-export function parseForkResponse(
-  raw: unknown,
-): { repository: { id: string; name: string }; version: CloudRepositoryVersion } | null {
-  if (!isObject(raw) || !isObject(raw.repository) || !isObject(raw.version)) return null;
-  const repo = raw.repository;
-  if (typeof repo.id !== "string" || typeof repo.name !== "string") return null;
-  const version = raw.version;
-  if (
-    typeof version.created_at !== "string"
-    || !isArrayOfObjects(version.files)
-    || typeof version.message !== "string"
-    || typeof version.source !== "string"
-    || !Number.isInteger(version.version_number)
-  ) {
-    return null;
-  }
-  return {
-    repository: { id: repo.id, name: repo.name },
-    version: version as unknown as CloudRepositoryVersion,
-  };
-}
-
 export function parsePublishPackageResponse(
   raw: unknown,
 ): { package: ConfigPackage; shareUrl: string } | null {

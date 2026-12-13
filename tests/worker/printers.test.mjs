@@ -485,6 +485,67 @@ describe("worker API smoke: printers", () => {
     assert.equal(applyDesktopDraft.status, 200);
     assert.equal(applyDesktopDraftBody.appliedVersion.version_number, 2);
 
+    // A physical capture can advance history while a distinct browser draft
+    // remains desired. Retries must reuse the immutable capture version.
+    const pendingPhysicalDraft = [{
+      content: "[printer]\nkinematics: corexy\nmax_velocity: 500\n",
+      path: "printer.cfg",
+      public: false,
+      role: "entrypoint",
+    }];
+    const stagedPhysicalDraft = await dispatch(`/api/repos/${repositoryId}/pending`, {
+      body: JSON.stringify({ baseRevision: applyDesktopDraftBody.appliedVersion.revision, files: pendingPhysicalDraft }),
+      headers: {
+        cookie: `__Host-klippee_session=${SESSION_TOKEN}`,
+        "content-type": "application/json",
+        origin: WORKER_ORIGIN,
+      },
+      method: "PUT",
+    });
+    const stagedPhysicalDraftBody = await stagedPhysicalDraft.json();
+    assert.equal(stagedPhysicalDraft.status, 200);
+
+    const physicalCaptureFiles = [{
+      content: "[printer]\nkinematics: corexy\nmax_velocity: 302\n",
+      path: "printer.cfg",
+      public: false,
+      role: "entrypoint",
+    }];
+    const physicalCapture = () => dispatch(`/api/sync/repos/${repositoryId}/push`, {
+      body: JSON.stringify({ files: physicalCaptureFiles, message: "Physical capture while draft remains" }),
+      headers: { authorization: `Bearer ${tokenBody.token}`, "content-type": "application/json" },
+      method: "POST",
+    });
+    const physicalCaptureResponse = await physicalCapture();
+    const physicalCaptureBody = await physicalCaptureResponse.json();
+    assert.equal(physicalCaptureResponse.status, 201);
+    assert.equal(physicalCaptureBody.desired.pending, true);
+    assert.equal(physicalCaptureBody.desired.revision, stagedPhysicalDraftBody.desired.revision);
+    assert.equal(physicalCaptureBody.version.version_number, 3);
+
+    const physicalCaptureRetry = await physicalCapture();
+    const physicalCaptureRetryBody = await physicalCaptureRetry.json();
+    assert.equal(physicalCaptureRetry.status, 200);
+    assert.equal(physicalCaptureRetryBody.unchanged, true);
+    assert.deepEqual(physicalCaptureRetryBody.version, physicalCaptureBody.version);
+    assert.equal("files_json" in physicalCaptureRetryBody.version, false);
+    assert.deepEqual(physicalCaptureRetryBody.desired, physicalCaptureBody.desired);
+    assert.equal(physicalCaptureRetryBody.version.version_number, 3);
+
+    const applyCapturedAgain = await dispatch(`/api/sync/repos/${repositoryId}/applied`, {
+      body: JSON.stringify({ files: physicalCaptureFiles, protocolVersion: 2 }),
+      headers: { authorization: `Bearer ${tokenBody.token}`, "content-type": "application/json" },
+      method: "POST",
+    });
+    const applyCapturedAgainBody = await applyCapturedAgain.json();
+    assert.equal(applyCapturedAgain.status, 200);
+    assert.equal(applyCapturedAgainBody.appliedVersion.version_number, 3);
+    assert.equal(applyCapturedAgainBody.desired.pending, true);
+    const capturedCount = await db.prepare("SELECT COUNT(*) AS count FROM repository_versions WHERE repository_id = ?")
+      .bind(repositoryId)
+      .first();
+    assert.equal(capturedCount.count, 3);
+
     const versionList = await dispatch(`/api/sync/repos/${repositoryId}/versions`, {
       headers: { authorization: `Bearer ${tokenBody.token}` },
     });
@@ -492,7 +553,7 @@ describe("worker API smoke: printers", () => {
     assert.equal(versionList.status, 200);
     assert.deepEqual(
       versionListBody.versions.map((version) => version.version_number),
-      [2, 1],
+      [3, 2, 1],
     );
     assert.equal("files" in versionListBody.versions[0], false);
 
@@ -507,7 +568,7 @@ describe("worker API smoke: printers", () => {
     const rollbackBody = await rollback.json();
     assert.equal(rollback.status, 201);
     assert.equal(rollbackBody.sourceVersionNumber, 1);
-    assert.equal(rollbackBody.version.version_number, 3);
+    assert.equal(rollbackBody.version.version_number, 4);
     assert.equal(rollbackBody.version.source, "recovery");
 
     const pullLatest = await dispatch(`/api/sync/repos/${repositoryId}/pull?version=2`, {
@@ -515,12 +576,12 @@ describe("worker API smoke: printers", () => {
     });
     const pullLatestBody = await pullLatest.json();
     assert.equal(pullLatest.status, 200);
-    assert.equal(pullLatestBody.version.version_number, 3);
+    assert.equal(pullLatestBody.version.version_number, 4);
     assert.match(pullLatestBody.version.files[0].content, /kinematics: corexy/);
     assert.doesNotMatch(pullLatestBody.version.files[0].content, /max_velocity/);
 
     const markLatestApplied = await dispatch(`/api/sync/repos/${repositoryId}/applied`, {
-      body: JSON.stringify({ versionNumber: 3 }),
+      body: JSON.stringify({ versionNumber: 4 }),
       headers: {
         authorization: `Bearer ${tokenBody.token}`,
         "content-type": "application/json",
@@ -529,6 +590,6 @@ describe("worker API smoke: printers", () => {
     });
     const markLatestAppliedBody = await markLatestApplied.json();
     assert.equal(markLatestApplied.status, 200);
-    assert.equal(markLatestAppliedBody.appliedVersion.version_number, 3);
+    assert.equal(markLatestAppliedBody.appliedVersion.version_number, 4);
   });
 });

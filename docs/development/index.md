@@ -20,6 +20,10 @@ CAD tools run in browser workers with assets prepared by `npm run dev` and `npm 
 
 For screenshot-based browser review, run `npm run test:ui:smoke:install` once, then `npm run test:ui:smoke`. The runner saves desktop and mobile screenshots plus browser-error reports under `artifacts/ui-smoke/`; see [UI visual QA](ui-visual-qa.md).
 
+## Standalone printer client
+
+Edit the Python sources under `src/cli/printer/` and run `npm run build:printer-cli`. Commit the generated `public/install/klippee.py` alongside source changes. The build assembles a single file for printer hosts running Python 3.7. Run `npm run test:cli` to check the download and its behaviour. The full check also detects stale output before rebuilding.
+
 ## Documentation site
 
 The documentation is built with MkDocs from the pinned `requirements-docs.txt`. Install it with `python -m pip install -r requirements-docs.txt`, then run `python -m mkdocs serve` for local preview or `python -m mkdocs build --strict` to validate links and anchors. The GitHub Pages workflow builds the docs only; it does not build or deploy the application.

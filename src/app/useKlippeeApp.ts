@@ -14,7 +14,6 @@ import {
   parseAppStateResponse,
   parseCompanionAssetResponse,
   parseCompanionAssetsResponse,
-  parseForkResponse,
   parsePrivatePackagesResponse,
   parseRepoListResponse,
   verifyRepositoryVersionsResponse,
@@ -31,7 +30,7 @@ import { useCompanionAssets } from "./hooks/useCompanionAssets";
 import { useCompanionAssetDeletion } from "./hooks/useCompanionAssetDeletion";
 import { usePackageActions } from "./hooks/usePackageActions";
 import { usePersistedState } from "./hooks/usePersistedState";
-import { usePrinters, type PrinterWorkspaceSnapshot } from "./hooks/usePrinters";
+import { usePrinters } from "./hooks/usePrinters";
 import { useStableHandlers } from "./hooks/useStableHandlers";
 import { usePublicPackageCatalog } from "./hooks/usePublicPackageCatalog";
 import { useRepositorySync } from "./hooks/useRepositorySync";
@@ -53,11 +52,11 @@ import {
   loadInitialCompanionAssets,
   loadInitialHistory,
   loadInitialPrivatePackages,
-  loadInitialWorkspaceContent,
 } from "./helpers";
 import { initialPrinter } from "../data";
 import { repositoryFilesRevision } from "../repositoryRevision";
-import type { StarterConfig } from "../starterConfigs";
+import { useWorkspaceState } from "./hooks/useWorkspaceState";
+import { useDraftSync } from "./hooks/useDraftSync";
 import {
   createPackageZip,
   declaredPackageVariableValues,
@@ -79,7 +78,7 @@ function tabFromPath(pathname: string): Tab {
 }
 
 export function useKlippeeApp(authSession: AuthSession) {
-  const { hasStored, loadStored, saveStored, setAndPersist, status: localStorageStatus } = useAccountStorage();
+  const { hasStored, loadStored, saveStored, status: localStorageStatus } = useAccountStorage();
   const location = useLocation();
   const navigate = useNavigate();
   const startingHistory = useMemo(() => loadInitialHistory(loadStored), [loadStored]);
@@ -130,66 +129,24 @@ export function useKlippeeApp(authSession: AuthSession) {
   }, [navigate]);
   const [selectedPackageId, setSelectedPackageId] = usePersistedState("selectedPackageId", "");
   const [selectedFilePath, setSelectedFilePath] = usePersistedState("selectedFilePath", "printer.cfg");
-  const [history, setHistory] = useState<HistoryVersion[]>(startingHistory);
+
   const [printer, setPrinter] = useState<PrinterState>(() =>
     loadStored("printer", initialPrinter),
   );
   const [pendingConfigImport, setPendingConfigImport] = useState<PendingConfigImport | null>(null);
-  const [workspaceFilePath, setWorkspaceFilePath] = usePersistedState("workspaceFilePath", "printer.cfg");
-  const [workspaceContent, setWorkspaceContent] = useState(
-    () =>
-      loadStored(
-        "workspaceContent",
-        loadInitialWorkspaceContent(startingHistory, loadStored),
-      ),
-  );
-  const [workspaceDrafts, setWorkspaceDrafts] = useState<Record<string, string>>(startingWorkspaceDrafts);
-  // Draft file SET (not just content edits) — when non-null, this overrides
-  // latestVersion as the working set of files. Cleared by recovery/fork flows.
-  // Persists across reloads so structural edits
-  // (import, create, rename, delete, starter) never get lost.
-  const [workspaceDraftFiles, setWorkspaceDraftFiles] = useState<ConfigFile[] | null>(startingWorkspaceDraftFiles);
+  const {
+    history, workspaceContent, workspaceDraftFiles, workspaceDrafts, workspaceFilePath,
+    ownerPrinterId, getWorkspaceSnapshot, commitWorkspaceState, restoreWorkspaceForPrinter,
+    seedStarterWorkspace, setHistory, setWorkspaceFilePath, setWorkspaceContent,
+    setWorkspaceDraftFiles, setWorkspaceDrafts,
+  } = useWorkspaceState({
+    history: startingHistory,
+    ownerPrinterId: startingSelectedPrinterId,
+    workspaceDraftFiles: startingWorkspaceDraftFiles,
+    workspaceDrafts: startingWorkspaceDrafts,
+  });
   const printerRef = useRef(printer);
-  const workspaceContentRef = useRef(workspaceContent);
-  const workspaceDraftFilesRef = useRef(workspaceDraftFiles);
-  const workspaceDraftsRef = useRef(workspaceDrafts);
-  const workspaceFilePathRef = useRef(workspaceFilePath);
-  const workspaceOwnerPrinterIdRef = useRef(startingSelectedPrinterId);
-  const workspaceMutationGenerationRef = useRef(0);
   const repositoryLoadSequenceRef = useRef(0);
-
-  useEffect(() => {
-    printerRef.current = printer;
-  }, [printer]);
-  useEffect(() => {
-    workspaceContentRef.current = workspaceContent;
-    workspaceDraftFilesRef.current = workspaceDraftFiles;
-    workspaceDraftsRef.current = workspaceDrafts;
-    workspaceFilePathRef.current = workspaceFilePath;
-  }, [workspaceContent, workspaceDraftFiles, workspaceDrafts, workspaceFilePath]);
-
-  const setTrackedWorkspaceContent = useCallback((content: string) => {
-    workspaceMutationGenerationRef.current += 1;
-    workspaceContentRef.current = content;
-    setWorkspaceContent(content);
-  }, []);
-  const setTrackedWorkspaceDraftFiles = useCallback<Dispatch<SetStateAction<ConfigFile[] | null>>>((action) => {
-    workspaceMutationGenerationRef.current += 1;
-    const next = typeof action === "function" ? action(workspaceDraftFilesRef.current) : action;
-    workspaceDraftFilesRef.current = next;
-    setWorkspaceDraftFiles(next);
-  }, []);
-  const setTrackedWorkspaceDrafts = useCallback<Dispatch<SetStateAction<Record<string, string>>>>((action) => {
-    workspaceMutationGenerationRef.current += 1;
-    const next = typeof action === "function" ? action(workspaceDraftsRef.current) : action;
-    workspaceDraftsRef.current = next;
-    setWorkspaceDrafts(next);
-  }, []);
-  const setTrackedWorkspaceFilePath = useCallback((path: string) => {
-    workspaceMutationGenerationRef.current += 1;
-    workspaceFilePathRef.current = path;
-    setWorkspaceFilePath(path);
-  }, [setWorkspaceFilePath]);
   const setSynchronizedPrinter = useCallback<Dispatch<SetStateAction<PrinterState>>>((action) => {
     const next = typeof action === "function" ? action(printerRef.current) : action;
     printerRef.current = next;
@@ -278,16 +235,13 @@ export function useKlippeeApp(authSession: AuthSession) {
     // The sync-token callbacks close over consts destructured from
     // useRepositorySync below; they are only invoked from event handlers and
     // async continuations, after this render body has finished.
-    loadSyncTokens: (targetRepositoryId) => loadSyncTokens(targetRepositoryId),
     onRepositoryChange: handleRepositoryChange,
-    resetWorkspace: resetWorkspaceForNoPrinter,
-    restoreWorkspaceForPrinter: restoreLocalPrinterWorkspace,
+    resetWorkspace: () => restoreWorkspaceForPrinter(null),
+    restoreWorkspaceForPrinter,
     seedStarterWorkspace,
     setCloudStatus,
     setPackageDraft,
     setRepoStatus,
-    setSyncStatus: (status) => setSyncStatus(status),
-    setSyncTokens: (tokens) => setSyncTokens(tokens),
     updatePrinterState,
   });
 
@@ -375,7 +329,6 @@ export function useKlippeeApp(authSession: AuthSession) {
   const {
     currentWorkspaceContent,
     currentWorkspaceFile,
-    historyChangedPaths,
     missingIncludePaths,
     packageVariables,
     pendingWorkspaceFiles,
@@ -383,7 +336,7 @@ export function useKlippeeApp(authSession: AuthSession) {
     safetyFindings,
     workspaceChanged,
   } = useWorkspaceAnalysis({
-    history,
+    preserveMatchingWorkspaceDraft: Boolean(selectedPrinter?.repositoryId),
     latestVersion,
     workspaceContent,
     workspaceDrafts,
@@ -397,18 +350,13 @@ export function useKlippeeApp(authSession: AuthSession) {
     pauseSyncForReview,
     pauseRepositoryStaging,
     rememberWorkspaceBaseline,
-    createCloudRepository,
     createDesktopSyncToken,
     createPrinterSyncToken,
     linkCurrentPrinter,
-    loadSyncTokens,
     pendingConfiguration,
     stageRepositoryConfig,
     refreshSyncStatus,
     revokeSyncToken,
-    setSyncStatus,
-    setSyncTokens,
-    clientInstallCommand,
     syncCheckedAt,
     syncConflict,
     syncPullUrl,
@@ -427,32 +375,33 @@ export function useKlippeeApp(authSession: AuthSession) {
     setRepoStatus,
   });
   function getWorkspaceReviewSnapshot() {
-      const record = printersRef.current.find(candidate => candidate.id === selectedPrinterIdRef.current);
-      if (!authUser || !record?.repositoryId || workspaceOwnerPrinterIdRef.current !== record.id) return null;
-      const baseHistoryFiles = latestVersion?.files ?? record.history?.[record.history.length - 1]?.files ?? [];
-      return {
-        scope: `${authUser.id}:${record.id}:${record.repositoryId}`,
-        repositoryId: record.repositoryId,
-        generation: workspaceMutationGenerationRef.current,
-        files: effectiveLocalWorkspaceFiles(workspaceDraftFilesRef.current, workspaceDraftsRef.current,
-          baseHistoryFiles),
-        baselineRevision: record.workspaceBaseRevision,
-        baselineFiles: record.workspaceBaseFiles ?? baseHistoryFiles,
-      };
+    const record = printersRef.current.find(candidate => candidate.id === selectedPrinterIdRef.current);
+    const snapshot = getWorkspaceSnapshot();
+    if (!authUser || !record?.repositoryId || snapshot.ownerPrinterId !== record.id) return null;
+    const baseHistoryFiles = snapshot.history[snapshot.history.length - 1]?.files ?? record.history?.[record.history.length - 1]?.files ?? [];
+    return {
+      scope: `${authUser.id}:${record.id}:${record.repositoryId}`,
+      repositoryId: record.repositoryId,
+      generation: snapshot.generation,
+      files: effectiveLocalWorkspaceFiles(snapshot.workspaceDraftFiles, snapshot.workspaceDrafts, baseHistoryFiles),
+      baselineRevision: record.workspaceBaseRevision,
+      baselineFiles: record.workspaceBaseFiles ?? baseHistoryFiles,
+    };
   }
   function adoptStagedWorkspace(files: ConfigFile[], revision: string, preferredPath?: string) {
-      if (!activeRepositoryId || !files.length) return;
-      const file = files.find(candidate => candidate.path === (preferredPath ?? workspaceFilePathRef.current)) ?? files[0];
-      workspaceMutationGenerationRef.current += 1;
-      commitWorkspaceState({ content: file.content, draftFiles: files, drafts: {}, filePath: file.path,
-        history, ownerPrinterId: selectedPrinterIdRef.current });
-      rememberWorkspaceBaseline(activeRepositoryId, revision, files);
-      updatePrinterLocally(selectedPrinterIdRef.current, candidate => ({ ...candidate,
-        workspaceBaseRevision: revision, workspaceBaseFiles: files, workspaceDraftFiles: files,
-        workspaceDrafts: {}, workspaceFilePath: file.path,
-      }));
-      clearSyncConflict();
-      setRepoStatus("Reviewed configuration staged for printer apply");
+    if (!activeRepositoryId || !files.length) return;
+    const path = preferredPath ?? getWorkspaceSnapshot().workspaceFilePath;
+    const file = files.find(candidate => candidate.path === path) ?? files[0];
+    const draft = { workspaceDraftFiles: files, workspaceDrafts: {}, workspaceFilePath: file.path };
+    commitWorkspaceState({
+      ...draft, workspaceContent: file.content, history, ownerPrinterId: selectedPrinterIdRef.current,
+    });
+    rememberWorkspaceBaseline(activeRepositoryId, revision, files);
+    updatePrinterLocally(selectedPrinterIdRef.current, candidate => ({
+      ...candidate, ...draft, workspaceBaseRevision: revision, workspaceBaseFiles: files,
+    }));
+    clearSyncConflict();
+    setRepoStatus("Reviewed configuration staged for printer apply");
   }
   const reviewScope = `${authUser?.id}:${selectedPrinterId}:${activeRepositoryId}`;
   const {
@@ -519,13 +468,13 @@ export function useKlippeeApp(authSession: AuthSession) {
     setBuildStatus,
     setPackageDraft,
     setPendingConfigImport,
-    setWorkspaceContent: setTrackedWorkspaceContent,
-    setWorkspaceDrafts: setTrackedWorkspaceDrafts,
-    setWorkspaceDraftFiles: setTrackedWorkspaceDraftFiles,
-    setWorkspaceFilePath: setTrackedWorkspaceFilePath,
+    setWorkspaceContent,
+    setWorkspaceDrafts,
+    setWorkspaceDraftFiles,
+    setWorkspaceFilePath,
     getWorkspaceContext: () => ({
-      generation: workspaceMutationGenerationRef.current,
-      ownerPrinterId: workspaceOwnerPrinterIdRef.current,
+      generation: getWorkspaceSnapshot().generation,
+      ownerPrinterId: getWorkspaceSnapshot().ownerPrinterId,
       selectedPrinterId: selectedPrinterIdRef.current,
     }),
     workspaceDrafts,
@@ -578,106 +527,13 @@ export function useKlippeeApp(authSession: AuthSession) {
     setRepositoryId(nextRepositoryId);
   }
 
-  /**
-   * Snapshot of the live workspace for the outgoing printer record. The
-   * workspace slices come from the refs — they are written synchronously by
-   * the tracked setters, so they are strictly fresher than this render's
-   * closure state.
-   */
-  function getWorkspaceSnapshot(): PrinterWorkspaceSnapshot {
-    return {
-      history,
-      workspaceDraftFiles: workspaceDraftFilesRef.current,
-      workspaceDrafts: workspaceDraftsRef.current,
-      workspaceFilePath: workspaceFilePathRef.current,
-    };
-  }
-
-  /** Seed the workspace draft files from a catalog starter config. */
-  function seedStarterWorkspace(starter: StarterConfig) {
-    const seedFiles = starter.files.map((file) => ({ ...file }));
-    setTrackedWorkspaceDraftFiles(seedFiles);
-    saveStored("workspaceDraftFiles", seedFiles);
-    const firstFile = seedFiles.find((file) => file.path === "printer.cfg") ?? seedFiles[0];
-    if (firstFile) {
-      setTrackedWorkspaceFilePath(firstFile.path);
-      setTrackedWorkspaceContent(firstFile.content);
-      saveStored("workspaceContent", firstFile.content);
-    }
-  }
-
-  /** Reset the workspace to empty after the last printer is deleted. */
-  function resetWorkspaceForNoPrinter() {
-    workspaceMutationGenerationRef.current += 1;
-    commitWorkspaceState({
-      content: "",
-      draftFiles: null,
-      drafts: {},
-      filePath: "printer.cfg",
-      history: [],
-      ownerPrinterId: "",
-    });
-  }
-
-  /**
-   * The shared "replace the whole workspace" choreography: owner + the five
-   * workspace slices, each written to its ref, state, and account cache in
-   * one synchronous pass. The storage module queues a durable batch. Does NOT
-   * bump workspaceMutationGenerationRef —
-   * callers that need staleness invalidation bump it themselves.
-   */
-  function commitWorkspaceState(next: {
-    content: string;
-    draftFiles: ConfigFile[] | null;
-    drafts: Record<string, string>;
-    filePath: string;
-    history: HistoryVersion[];
-    ownerPrinterId: string;
-  }) {
-    workspaceOwnerPrinterIdRef.current = next.ownerPrinterId;
-    workspaceDraftFilesRef.current = next.draftFiles;
-    workspaceDraftsRef.current = next.drafts;
-    workspaceFilePathRef.current = next.filePath;
-    workspaceContentRef.current = next.content;
-    setHistory(next.history);
-    saveStored("history", next.history);
-    setWorkspaceDraftFiles(next.draftFiles);
-    saveStored("workspaceDraftFiles", next.draftFiles);
-    setWorkspaceDrafts(next.drafts);
-    saveStored("workspaceDrafts", next.drafts);
-    setWorkspaceFilePath(next.filePath);
-    setWorkspaceContent(next.content);
-    saveStored("workspaceContent", next.content);
-  }
-
-  function restoreLocalPrinterWorkspace(record: PrinterRecord) {
-    const nextHistory = record.history ?? [];
-    const latestLocalVersion = nextHistory[nextHistory.length - 1] ?? null;
-    const nextDraftFiles = record.workspaceDraftFiles ?? null;
-    const nextDrafts = record.workspaceDrafts ?? {};
-    const nextFiles = nextDraftFiles ?? latestLocalVersion?.files ?? [];
-    const nextFile = nextFiles.find((file) => file.path === record.workspaceFilePath) ?? nextFiles[0] ?? null;
-
-    commitWorkspaceState({
-      content: nextFile ? nextDrafts[nextFile.path] ?? nextFile.content : "",
-      draftFiles: nextDraftFiles,
-      drafts: nextDrafts,
-      filePath: nextFile ? nextFile.path : "printer.cfg",
-      history: nextHistory,
-      ownerPrinterId: record.id,
-    });
-  }
-
   function applyCloudAppState(state: CloudState) {
-    printerRef.current = state.printer;
-    workspaceFilePathRef.current = state.workspaceFilePath;
-    workspaceContentRef.current = state.workspaceContent;
-    workspaceDraftsRef.current = {};
-    setAndPersist(setHistory, "history", state.history);
-    setAndPersist(setPrinter, "printer", state.printer);
-    setWorkspaceFilePath(state.workspaceFilePath);
-    setAndPersist(setWorkspaceContent, "workspaceContent", state.workspaceContent);
-    setAndPersist(setWorkspaceDrafts, "workspaceDrafts", {});
+    setSynchronizedPrinter(state.printer);
+    commitWorkspaceState({
+      ownerPrinterId: state.selectedPrinterId ?? getWorkspaceSnapshot().ownerPrinterId,
+      history: state.history, workspaceDraftFiles: null, workspaceDrafts: {},
+      workspaceFilePath: state.workspaceFilePath, workspaceContent: state.workspaceContent,
+    });
     setSelectedFilePath(state.selectedFilePath);
     setSelectedPackageId(state.selectedPackageId);
     setRepositoryId(state.repositoryId ?? null);
@@ -694,7 +550,6 @@ export function useKlippeeApp(authSession: AuthSession) {
       setSynchronizedPrinters(restoredPrinters);
     }
     if (state.selectedPrinterId !== undefined) {
-      workspaceOwnerPrinterIdRef.current = state.selectedPrinterId;
       adoptSelectedPrinterId(state.selectedPrinterId);
     }
     if (state.selectedCompanionAssetId !== undefined) {
@@ -848,23 +703,17 @@ export function useKlippeeApp(authSession: AuthSession) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authChecked, authUser]);
 
-  // Auto-stage the desired configuration to the linked repository on idle. This
-  // is the config a printer pulls; a version is captured only when the printer
-  // applies it (server-side). Unlinked/local workspaces just keep the working
-  // draft and never stage.
-  useEffect(() => {
-    // After a 409 draft conflict the stale baseline would just fail again, so
-    // auto-staging pauses until a repository reload refreshes the baseline.
-    if (!authUser || !cloudStateReady || !activeRepositoryId || !workspaceChanged || safetyBlocked || syncConflict || workspaceConflictReview || workspaceConflictBusy || historyFileRestoreReview || historyFileRestoreBusy) {
-      return undefined;
-    }
-    const timer = window.setTimeout(() => {
-      void stageRepositoryConfig(activeRepositoryId, pendingWorkspaceFiles);
-    }, 1500);
-    return () => window.clearTimeout(timer);
-    // Stage in reaction to draft edits, mirroring the draft autosave trigger.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authUser, cloudStateReady, activeRepositoryId, workspaceChanged, safetyBlocked, syncConflict, workspaceConflictReview, workspaceConflictBusy, historyFileRestoreReview, historyFileRestoreBusy, workspaceDrafts, workspaceFilePath]);
+  useDraftSync({
+    scope: reviewScope,
+    repositoryId: activeRepositoryId,
+    enabled: Boolean(authUser && cloudStateReady && ownerPrinterId === selectedPrinterId
+      && workspaceChanged && !safetyBlocked && !syncConflict && !workspaceConflictReview
+      && !workspaceConflictBusy && !historyFileRestoreReview && !historyFileRestoreBusy),
+    files: pendingWorkspaceFiles,
+    baseline: selectedPrinter?.workspaceBaseRevision,
+    stage: stageRepositoryConfig,
+    onError: setRepoStatus,
+  });
 
   async function loadRepositoryHistory(
     targetRepositoryId: string,
@@ -874,7 +723,7 @@ export function useKlippeeApp(authSession: AuthSession) {
     const loadSequence = repositoryLoadSequenceRef.current + 1;
     repositoryLoadSequenceRef.current = loadSequence;
     const requestedPrinterId = workspaceRecord?.id ?? selectedPrinterIdRef.current;
-    const workspaceGeneration = workspaceMutationGenerationRef.current;
+    const workspaceGeneration = getWorkspaceSnapshot().generation;
     const authGeneration = printerCloudQueue.generation;
     const authUserId = printerCloudQueue.authUserId;
 
@@ -897,7 +746,7 @@ export function useKlippeeApp(authSession: AuthSession) {
       if (requestedPrinterId && (!currentRecord || currentRecord.repositoryId !== targetRepositoryId)) {
         return true;
       }
-      if (workspaceMutationGenerationRef.current !== workspaceGeneration) {
+      if (getWorkspaceSnapshot().generation !== workspaceGeneration) {
         setRepoStatus("Kept newer local workspace changes");
         return true;
       }
@@ -909,7 +758,7 @@ export function useKlippeeApp(authSession: AuthSession) {
         repositoryLoadSequenceRef.current === loadSequence
         && printerCloudQueue.generation === authGeneration
         && printerCloudQueue.authUserId === authUserId
-        && workspaceMutationGenerationRef.current === workspaceGeneration
+        && getWorkspaceSnapshot().generation === workspaceGeneration
         && (!requestedPrinterId || selectedPrinterIdRef.current === requestedPrinterId)
       ) {
         setRepoStatus(status);
@@ -944,15 +793,15 @@ export function useKlippeeApp(authSession: AuthSession) {
     const useLiveWorkspace = Boolean(
       requestedPrinterId
       && selectedPrinterIdRef.current === requestedPrinterId
-      && workspaceOwnerPrinterIdRef.current === requestedPrinterId,
+      && getWorkspaceSnapshot().ownerPrinterId === requestedPrinterId,
     );
     const desiredConfiguration = responseData.desired;
     const desiredDraft = desiredConfiguration?.pending ? desiredConfiguration : null;
     const localStructuralFiles = useLiveWorkspace
-      ? workspaceDraftFilesRef.current
+      ? getWorkspaceSnapshot().workspaceDraftFiles
       : activeWorkspaceRecord?.workspaceDraftFiles ?? null;
     const localDrafts = useLiveWorkspace
-      ? workspaceDraftsRef.current
+      ? getWorkspaceSnapshot().workspaceDrafts
       : activeWorkspaceRecord?.workspaceDrafts ?? {};
     const hasLocalWorkspace = hasLocalWorkspaceDraft(localStructuralFiles, localDrafts);
     const cachedLocalBaseFiles = activeWorkspaceRecord?.workspaceBaseFiles
@@ -992,7 +841,7 @@ export function useKlippeeApp(authSession: AuthSession) {
       latestRevision,
       localRevision,
       preferredPath: useLiveWorkspace
-        ? workspaceFilePathRef.current
+        ? getWorkspaceSnapshot().workspaceFilePath
         : activeWorkspaceRecord?.workspaceFilePath ?? "printer.cfg",
     });
     const nextHistory = reconciled.history;
@@ -1003,10 +852,10 @@ export function useKlippeeApp(authSession: AuthSession) {
       name: printerName,
     }));
     commitWorkspaceState({
-      content: reconciled.content,
-      draftFiles: reconciled.draftFiles,
-      drafts: reconciled.drafts,
-      filePath: reconciled.filePath,
+      workspaceContent: reconciled.content,
+      workspaceDraftFiles: reconciled.draftFiles,
+      workspaceDrafts: reconciled.drafts,
+      workspaceFilePath: reconciled.filePath,
       history: nextHistory,
       ownerPrinterId: requestedPrinterId,
     });
@@ -1363,7 +1212,6 @@ export function useKlippeeApp(authSession: AuthSession) {
     const nextPointer = (current: number) => current === version.id ? fallbackVersion.id : current;
 
     setHistory(nextHistory);
-    saveStored("history", nextHistory);
     updatePrinterState((current) => ({
       ...current,
       appliedVersionId: nextPointer(current.appliedVersionId),
@@ -1382,79 +1230,12 @@ export function useKlippeeApp(authSession: AuthSession) {
     if (version.id === latestVersion?.id && !workspaceDraftFiles) {
       const nextFile = nextLatest.files.find((file) => file.path === workspaceFilePath) ?? nextLatest.files[0];
       if (nextFile) {
-        setTrackedWorkspaceFilePath(nextFile.path);
-        setTrackedWorkspaceContent(nextFile.content);
-        saveStored("workspaceContent", nextFile.content);
+        setWorkspaceFilePath(nextFile.path);
+        setWorkspaceContent(nextFile.content);
       }
     }
     setRepoStatus(`Deleted version ${version.id}`);
     return true;
-  }
-
-  async function forkFromVersion(version: HistoryVersion) {
-    const forkVersion: HistoryVersion = {
-      id: 1,
-      previousId: null,
-      message: `Fork from version ${version.id}`,
-      source: "fork",
-      createdAt: new Date().toISOString(),
-      files: version.files,
-    };
-    const firstFile = forkVersion.files[0];
-
-    setHistory([forkVersion]);
-    saveStored("history", [forkVersion]);
-    updatePrinterState((current) => ({
-      ...current,
-      appliedAt: null,
-      appliedVersionId: 0,
-      latestVersionId: 1,
-    }));
-    if (firstFile) {
-      setTrackedWorkspaceFilePath(firstFile.path);
-      setTrackedWorkspaceContent(firstFile.content);
-      setTrackedWorkspaceDrafts({});
-      saveStored("workspaceContent", firstFile.content);
-      saveStored("workspaceDrafts", {});
-    }
-    if (!activeRepositoryId) {
-      setRepoStatus(`Forked local version ${version.id}`);
-      return;
-    }
-
-    const result = await cloudFetch(`/api/repos/${activeRepositoryId}/forks`, {
-      method: "POST",
-      json: {
-        name: `${printer.name}-fork-v${version.id}`,
-        title: `${printer.name} fork v${version.id}`,
-        versionNumber: version.id,
-      },
-      onStatus: setRepoStatus,
-      validate: parseForkResponse,
-      messages: {
-        pending: `Forking version ${version.id}`,
-        fail: "Cloud fork failed; kept local fork",
-        error: "Cloud fork failed; kept local fork",
-      },
-    });
-    if (!result.ok || !result.data) {
-      setRepoStatus("Cloud fork failed; kept local fork");
-      return;
-    }
-
-    const { repository, version: forkedVersion } = result.data;
-    const cloudFork: HistoryVersion = {
-      createdAt: forkedVersion.created_at,
-      files: forkedVersion.files,
-      id: forkedVersion.version_number,
-      message: forkedVersion.message,
-      previousId: null,
-      source: forkedVersion.source,
-    };
-    bindRepositoryToSelectedPrinter(repository.id);
-    setHistory([cloudFork]);
-    saveStored("history", [cloudFork]);
-    setRepoStatus(`Forked to ${repository.name}`);
   }
 
   const protectedTabLocked = protectedTabs.has(activeTab) && !authUser;
@@ -1480,7 +1261,6 @@ export function useKlippeeApp(authSession: AuthSession) {
     confirmConfigImportReplacement,
     confirmDeletePrinter,
     convertSelectionToVariable,
-    createCloudRepository,
     createDesktopSyncToken,
     createPrinterSyncToken,
     createWorkspaceFile,
@@ -1488,7 +1268,6 @@ export function useKlippeeApp(authSession: AuthSession) {
     deleteVersion,
     deleteWorkspaceFile,
     deleteWorkspaceFolder,
-    forkFromVersion,
     handleDownload,
     forgetDeletedPrivatePackage,
     importCompanionAssets,
@@ -1578,7 +1357,6 @@ export function useKlippeeApp(authSession: AuthSession) {
     registryQuery,
     renderedFile,
     repoStatus,
-    clientInstallCommand,
     switchingPrinterId,
     syncPullUrl,
     syncCheckedAt,
@@ -1607,7 +1385,6 @@ export function useKlippeeApp(authSession: AuthSession) {
     selectedFile,
     publishStatus,
     privatePackages,
-    historyChangedPaths,
     buildStatus,
     packageDraft,
     pendingWorkspaceFiles,

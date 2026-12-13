@@ -1,7 +1,8 @@
 import { Alert, Button, Group, NativeSelect, NumberInput, SegmentedControl, SimpleGrid, Stack, Text, TextInput, Title } from "@mantine/core";
 import { Box, Download, Plus } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { downloadBlob } from "../../rendering";
+import { useCadExport } from "../cad/useCadExport";
 import { runPythonCad, type CadRenderResult, type PythonRequest } from "../cad/browserCad";
 import { useCadPreview } from "../cad/useCadPreview";
 import { OpenScadViewer } from "../openscad/OpenScadViewer";
@@ -165,11 +166,8 @@ function BinDesignEditor({
   onRemove: () => void;
 }) {
   const [view, setView] = useState("model");
-  const [exporting, setExporting] = useState(false);
   const [status, setStatus] = useState("");
   const [renderError, setRenderError] = useState("");
-  const activeRequest = useRef<AbortController | null>(null);
-  useEffect(() => () => activeRequest.current?.abort(), []);
 
   const { x, y, z, rows, geometry, wallThickness, lipStyle = "Full" } = design;
   const { layout, dimensionError } = useMemo(() => {
@@ -185,35 +183,24 @@ function BinDesignEditor({
     kind: "gridfinity", design: layout.payload, mode: "preview",
   } : null, [layout]);
   const preview = useCadPreview(request, runPythonCad<CadRenderResult>, design.id);
-
-  async function exportBin(nextMode: ExportMode) {
-    if (!layout || activeRequest.current) return;
-    const controller = new AbortController();
-    activeRequest.current = controller;
-    setExporting(true);
-    setRenderError("");
-    setStatus("Preparing download…");
-    try {
-      const { buffer } = await runPythonCad<CadRenderResult>({
-        kind: "gridfinity", design: layout.payload, mode: nextMode,
-      }, controller.signal);
-      if (controller.signal.aborted) return;
-      if (buffer.byteLength <= 84) throw new Error("The browser CAD engine returned an empty model.");
+  const cadExport = useCadExport({
+    blocked: !layout,
+    render: (mode: ExportMode, signal) => runPythonCad<CadRenderResult>({
+      kind: "gridfinity", design: layout!.payload, mode,
+    }, signal),
+    download: ({ buffer }, mode) => {
       const name = design.name.trim().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "gridfinity-bin";
-      const archive = nextMode === "inlay";
+      const archive = mode === "inlay";
       downloadBlob(new Blob([buffer], { type: archive ? "application/zip" : "model/stl" }), `${name}.${archive ? "zip" : "stl"}`);
-      setStatus(archive ? "STL and label inlay downloaded" : "STL downloaded");
-    } catch (error) {
-      if (controller.signal.aborted) return;
+    },
+    onStart: () => { setRenderError(""); setStatus("Preparing download…"); },
+    onSuccess: (mode) => setStatus(mode === "inlay" ? "STL and label inlay downloaded" : "STL downloaded"),
+    onError: (error) => {
       setRenderError(error instanceof Error ? error.message : "The browser could not generate this bin.");
       setStatus("");
-    } finally {
-      if (!controller.signal.aborted) {
-        activeRequest.current = null;
-        setExporting(false);
-      }
-    }
-  }
+    },
+  });
+  const { exporting } = cadExport;
 
   return (
     <>
@@ -242,10 +229,10 @@ function BinDesignEditor({
           <Text c="dimmed" role="status" size="sm">{exporting ? status : preview.pending ? "Updating 3D preview…" : status || (preview.result && !preview.error && !dimensionError ? "3D preview ready" : "")}</Text>
           <Group gap="xs" wrap="wrap">
             {preview.error && <Button onClick={preview.retry} variant="default">Retry preview</Button>}
-            <Button disabled={exporting || !layout} leftSection={<Download size={16} />} onClick={() => void exportBin("stl")}>
+            <Button disabled={exporting || !layout} leftSection={<Download size={16} />} onClick={() => void cadExport.exportFile("stl")}>
               Export STL
             </Button>
-            <Button disabled={exporting || !layout || !hasLabels} onClick={() => void exportBin("inlay")} variant="light">
+            <Button disabled={exporting || !layout || !hasLabels} onClick={() => void cadExport.exportFile("inlay")} variant="light">
               Export with label inlay
             </Button>
           </Group>

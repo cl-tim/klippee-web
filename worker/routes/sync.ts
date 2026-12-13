@@ -1,12 +1,12 @@
 import { readDb, writeDb } from "../db";
-import { tryUpdateAutomaticPublications } from "../packageAutoUpdates";
+import { markPrinterAppliedVersion, recordPhysicalSnapshot } from "../printerConfirmation";
 import {
   preserveCapturedVariableTemplates,
   unprotectedCapturedVariableNames,
 } from "../captureVariables";
 import { unsafeWorkspaceImportReason } from "../../src/packageBuilder";
 import { hasBlockingSafetyFindings, scanConfigFiles } from "../../src/safety";
-import { desiredConfigurationDescriptor, loadDesiredConfiguration } from "../desiredConfiguration";
+import { desiredConfigurationDescriptor, loadDesiredConfiguration, stageDesiredFiles } from "../desiredConfiguration";
 import { json, parseBearerToken, readJsonBody, securityHeaders } from "../http";
 import {
   parsePrinterPackageIds,
@@ -20,7 +20,6 @@ import { loadRepositoryFiles, repositoryFilesRevision } from "../repositoryFiles
 import { RepositoryRepository } from "../repositories/RepositoryRepository";
 import { PrinterRepository } from "../repositories/PrinterRepository";
 import { SyncTokenRepository } from "../repositories/SyncTokenRepository";
-import { createRepositoryVersionFromFiles } from "../repositoryVersions";
 import {
   maxRepositoryVersions,
   storageQuotaExceeded,
@@ -35,62 +34,6 @@ import {
   parseHostInfo,
   parseRepositoryVersionMessage,
 } from "../validation";
-
-function configFilesMatch(
-  left: Array<{ content: string; path: string }>,
-  right: Array<{ content: string; path: string }>,
-) {
-  if (left.length !== right.length) {
-    return false;
-  }
-  const byPath = (a: { path: string }, b: { path: string }) => (
-    a.path < b.path ? -1 : a.path > b.path ? 1 : 0
-  );
-  const sortedLeft = left.slice().sort(byPath);
-  const sortedRight = right.slice().sort(byPath);
-  return sortedLeft.every((file, index) => (
-    file.path === sortedRight[index].path && file.content === sortedRight[index].content
-  ));
-}
-
-async function markPrinterAppliedVersion(
-  env: Env,
-  repositoryId: string,
-  userId: string,
-  printerId: string | null | undefined,
-  versionId: string | null,
-  versionNumber: number,
-) {
-  if (!printerId) {
-    return true;
-  }
-  const timestamp = nowIso();
-  const applied = await PrinterRepository.markAppliedVersion(writeDb(env), {
-    repositoryId, userId, printerId, versionId, versionNumber, timestamp,
-  });
-  const marked = (applied.meta.changes ?? 0) === 1;
-  if (marked) await tryUpdateAutomaticPublications(env, userId, repositoryId, printerId);
-  return marked;
-}
-
-async function markPrinterLatestVersion(
-  env: Env,
-  repositoryId: string,
-  userId: string,
-  printerId: string | null | undefined,
-  versionNumber: number,
-) {
-  if (!printerId) {
-    return;
-  }
-  await PrinterRepository.markLatestVersion(writeDb(env), {
-    repositoryId, userId, printerId, versionNumber, timestamp: nowIso(),
-  });
-}
-
-async function clearRepositoryPending(env: Env, repositoryId: string, expectedFilesJson: string) {
-  return RepositoryRepository.clearPending(writeDb(env), repositoryId, expectedFilesJson);
-}
 
 function configurationConflict(
   baseRevision: string | null,
@@ -484,31 +427,12 @@ export async function syncPushRepository(request: Request, env: Env, repositoryI
   const incomingRevision = validatedCapture.revision;
 
   // Idempotent retries are safe even when the caller's baseline is old.
-  if (desired && configFilesMatch(files, desired.files)) {
-    if (!desktopClient && !desired.pending) {
-      const markedApplied = await markPrinterAppliedVersion(
-        env,
-        repositoryId,
-        userId,
-        printerId,
-        desired.version.id,
-        desired.version.version_number,
-      );
-      if (!markedApplied) {
-        return appliedVersionConflict();
-      }
-    }
-    if (desktopClient || !desired.pending) {
-      return json({
-        desired: desiredConfigurationDescriptor(desired),
-        unchanged: true,
-        version: {
-          ...desired.version,
-          files: desired.files,
-          revision: desired.revision,
-        },
-      });
-    }
+  if (desktopClient && desired?.revision === incomingRevision) {
+    return json({
+      desired: desiredConfigurationDescriptor(desired),
+      unchanged: true,
+      version: { ...desired.version, files: desired.files, revision: desired.revision },
+    });
   }
 
   if (desktopClient) {
@@ -522,17 +446,11 @@ export async function syncPushRepository(request: Request, env: Env, repositoryI
     if (baseRevision && desired?.revision !== baseRevision) {
       return configurationConflict(baseRevision, desired);
     }
-    // Desktop capture replaces the same mutable, size-bounded draft as the web
-    // editor. Keep it inline so repeated captures do not strand immutable R2
-    // blobs before the printer materializes a retained version.
-    const filesJson = JSON.stringify(files);
-    const timestamp = nowIso();
-    const staged = await RepositoryRepository.stagePending(db, {
-      repositoryId, filesJson, pendingUpdatedAt: timestamp, updatedAt: timestamp,
-      expectedPending: desired?.pendingFilesJson ?? null, expectedLatest: repo?.latest_version_id ?? null,
+    const timestamp = await stageDesiredFiles(db, {
+      repositoryId, files, desired, latestVersionId: repo?.latest_version_id ?? null,
     });
-    if ((staged.meta.changes ?? 0) < 1) {
-      return configurationConflict(baseRevision, await loadDesiredConfiguration(env, repositoryId));
+    if (!timestamp) {
+      return configurationConflict(baseRevision, await loadDesiredConfiguration(env, repositoryId, db));
     }
 
     const versionNumber = desired
@@ -562,45 +480,22 @@ export async function syncPushRepository(request: Request, env: Env, repositoryI
     }, { status: 202 });
   }
 
-  const result = await createRepositoryVersionFromFiles(
-    env,
-    userId,
-    repositoryId,
-    files,
-    parsedMessage.value || "Captured printer configuration",
-    "capture",
-  );
-  if (result.response || !result.version) {
-    return result.response ?? json({ error: "Could not record printer capture" }, { status: 500 });
-  }
+  const target = { repositoryId, userId, printerId };
+  const result = await recordPhysicalSnapshot(env, db, target, validatedCapture, desired, {
+    source: "capture", message: parsedMessage.value || "Captured printer configuration",
+  });
+  if (result.error) return result.error;
+  const { version, unchanged } = result;
+  if (!await markPrinterAppliedVersion(env, db, target, version)) return appliedVersionConflict();
 
-  if (desired?.pending && desired.pendingFilesJson && desired.revision === incomingRevision) {
-    await clearRepositoryPending(env, repositoryId, desired.pendingFilesJson);
-  }
-  const markedApplied = await markPrinterAppliedVersion(
-    env,
-    repositoryId,
-    userId,
-    printerId,
-    result.version.id,
-    result.version.version_number,
-  );
-  if (!markedApplied) {
-    return appliedVersionConflict();
-  }
-
+  const current = await loadDesiredConfiguration(env, repositoryId, db);
+  if (current === "invalid") return invalidStoredConfiguration();
   return json({
-    appliedVersion: { version_number: result.version.version_number },
-    desired: {
-      createdAt: result.version.created_at,
-      pending: false,
-      revision: incomingRevision,
-      source: result.version.source,
-      versionId: result.version.id,
-      versionNumber: result.version.version_number,
-    },
-    version: { ...result.version, revision: incomingRevision },
-  }, { status: 201 });
+    appliedVersion: { version_number: version.version_number },
+    desired: current ? desiredConfigurationDescriptor(current) : null,
+    ...(unchanged ? { unchanged } : {}),
+    version: { ...version, revision: incomingRevision },
+  }, { status: unchanged ? 200 : 201 });
 }
 
 export async function syncReportHostInfo(request: Request, env: Env, repositoryId: string) {
@@ -684,9 +579,8 @@ export async function syncMarkApplied(request: Request, env: Env, repositoryId: 
     }, { status: 409 });
   }
 
-  const latestVersion = await RepositoryRepository.getLatestVersionWithFiles(db, repositoryId);
-
-  let appliedVersion: RepositoryVersionRow | null;
+  const target = { repositoryId, userId, printerId };
+  let appliedVersion: Pick<RepositoryVersionRow, "id" | "version_number">;
   let appliedRevision: string;
 
   if (body?.files !== undefined) {
@@ -716,48 +610,27 @@ export async function syncMarkApplied(request: Request, env: Env, repositoryId: 
     if (!validatedApplied.ok) {
       return validatedApplied.response;
     }
-    const appliedFiles = validatedApplied.files;
     appliedRevision = validatedApplied.revision;
     if (body?.desiredRevision && body.desiredRevision !== appliedRevision) {
       return json({ error: "Applied configuration does not match its reported revision" }, { status: 400 });
     }
 
-    const latestFiles = latestVersion ? await loadRepositoryFiles(env, latestVersion.files_json) : null;
-    if (latestVersion && !latestFiles) {
-      return invalidStoredConfiguration();
-    }
-    if (latestVersion && latestFiles && configFilesMatch(appliedFiles, latestFiles)) {
-      appliedVersion = latestVersion;
-    } else {
-      const printerRow = await PrinterRepository.getSyncName(db, printerId, repositoryId, userId);
-      const printerName = printerRow?.name?.trim() || "printer";
-      const created = await createRepositoryVersionFromFiles(
-        env,
-        userId,
-        repositoryId,
-        appliedFiles,
-        `Installed on ${printerName}`,
-        "printer-apply",
-      );
-      if (created.response || !created.version) {
-        return created.response ?? json({ error: "Could not record the installed configuration" }, { status: 500 });
-      }
-      appliedVersion = { ...created.version, files_json: "" };
-    }
-
-    if (desired?.pending && desired.pendingFilesJson && desired.revision === appliedRevision) {
-      await clearRepositoryPending(env, repositoryId, desired.pendingFilesJson);
-    }
+    const resolved = await recordPhysicalSnapshot(env, db, target, validatedApplied, desired, {
+      source: "printer-apply", printerId,
+    });
+    if (resolved.error) return resolved.error;
+    appliedVersion = resolved.version;
   } else {
     const requestedVersion = Number.isInteger(body?.versionNumber) ? body?.versionNumber : desired?.version.version_number;
     if (!requestedVersion) {
       return json({ error: "Repository version not found" }, { status: 404 });
     }
-    appliedVersion = await RepositoryRepository.getVersionWithFilesByNumber(db, repositoryId, requestedVersion);
-    if (!appliedVersion) {
+    const requested = await RepositoryRepository.getVersionWithFilesByNumber(db, repositoryId, requestedVersion);
+    if (!requested) {
       return json({ error: "Repository version not found" }, { status: 404 });
     }
-    const versionFiles = await loadRepositoryFiles(env, appliedVersion.files_json);
+    appliedVersion = requested;
+    const versionFiles = await loadRepositoryFiles(env, requested.files_json);
     if (!versionFiles) {
       return invalidStoredConfiguration();
     }
@@ -771,15 +644,7 @@ export async function syncMarkApplied(request: Request, env: Env, repositoryId: 
     }
   }
 
-  const markedApplied = await markPrinterAppliedVersion(
-    env,
-    repositoryId,
-    userId,
-    printerId,
-    appliedVersion.id,
-    appliedVersion.version_number,
-  );
-  if (!markedApplied) {
+  if (!await markPrinterAppliedVersion(env, db, target, appliedVersion)) {
     return appliedVersionConflict();
   }
   const currentDesired = await loadDesiredConfiguration(env, repositoryId, db);
@@ -859,30 +724,17 @@ export async function syncRollbackRepository(request: Request, env: Env, reposit
     return json({ error: "Safety scan blocked this recovery configuration", safetyFindings }, { status: 422 });
   }
 
+  const recoveryTarget = { userId, printerId, repositoryId };
   const timestamp = nowIso();
   if (sourceVersion.version_number === latestVersion.version_number) {
     const cleared = await RepositoryRepository.clearPendingAtLatest(db, {
       repositoryId, latestId: latestVersion.id, pendingFilesJson: desired?.pendingFilesJson ?? null, timestamp,
     });
     if ((cleared.meta.changes ?? 0) < 1) {
-      return configurationConflict(desired?.revision ?? null, await loadDesiredConfiguration(env, repositoryId));
+      return configurationConflict(desired?.revision ?? null, await loadDesiredConfiguration(env, repositoryId, db));
     }
 
-    await markPrinterLatestVersion(env, repositoryId, userId, printerId, latestVersion.version_number);
-    const recovered = await loadDesiredConfiguration(env, repositoryId);
-    if (!recovered || recovered === "invalid") {
-      return invalidStoredConfiguration();
-    }
-    return json({
-      cancelledDraft: true,
-      desired: desiredConfigurationDescriptor(recovered),
-      sourceVersionNumber: versionNumber,
-      version: {
-        ...recovered.version,
-        files: recovered.files,
-        revision: recovered.revision,
-      },
-    });
+    return finishRecovery(latestVersion.version_number, true);
   }
 
   if ((quotaState?.count ?? 0) >= maxRepositoryVersions) {
@@ -908,24 +760,25 @@ export async function syncRollbackRepository(request: Request, env: Env, reposit
     if ((currentQuota?.count ?? 0) >= maxRepositoryVersions) {
       return storageQuotaExceeded("repository-versions", maxRepositoryVersions);
     }
-    return configurationConflict(desired?.revision ?? null, await loadDesiredConfiguration(env, repositoryId));
+    return configurationConflict(desired?.revision ?? null, await loadDesiredConfiguration(env, repositoryId, db));
   }
   if ((recoveryWrite[1]?.meta.changes ?? 0) < 1) {
     throw new Error("Recovery version pointer update failed");
   }
 
-  await markPrinterLatestVersion(env, repositoryId, userId, printerId, recoveryVersionNumber);
-  const recovered = await loadDesiredConfiguration(env, repositoryId);
-  if (!recovered || recovered === "invalid") {
-    return invalidStoredConfiguration();
+  return finishRecovery(recoveryVersionNumber, false);
+
+  async function finishRecovery(latest: number, cancelledDraft: boolean) {
+    await PrinterRepository.markLatestVersion(db, {
+      ...recoveryTarget, versionNumber: latest, timestamp: nowIso(),
+    });
+    const recovered = await loadDesiredConfiguration(env, repositoryId, db);
+    if (!recovered || recovered === "invalid") return invalidStoredConfiguration();
+    return json({
+      ...(cancelledDraft ? { cancelledDraft } : {}),
+      desired: desiredConfigurationDescriptor(recovered),
+      sourceVersionNumber: versionNumber,
+      version: { ...recovered.version, files: recovered.files, revision: recovered.revision },
+    }, { status: cancelledDraft ? 200 : 201 });
   }
-  return json({
-    desired: desiredConfigurationDescriptor(recovered),
-    sourceVersionNumber: versionNumber,
-    version: {
-      ...recovered.version,
-      files: recovered.files,
-      revision: recovered.revision,
-    },
-  }, { status: 201 });
 }

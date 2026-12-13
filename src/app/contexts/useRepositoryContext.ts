@@ -9,7 +9,6 @@ export type RepositoryContextValue = {
   history: HistoryVersion[];
   latestVersion: HistoryVersion | null;
   appliedVersion: HistoryVersion | null;
-  historyChangedPaths: string[];
   printer: PrinterState;
   repoStatus: string;
   pendingConfiguration: RepositorySyncStatus["pendingConfiguration"];
@@ -31,10 +30,8 @@ export type RepositoryContextValue = {
   syncToken: string;
   syncTokens: SyncTokenRecord[];
   syncPullUrl: string;
-  clientInstallCommand: string;
   buildDesktopInstallCommand: (platform?: "windows" | "unix") => string;
   buildPrinterInstallCommand: (configDirectory?: string, captureCurrent?: boolean) => string;
-  createCloudRepository: () => Promise<void>;
   createDesktopSyncToken: () => Promise<void>;
   createPrinterSyncToken: () => Promise<void>;
   deleteVersion: (version: HistoryVersion) => Promise<boolean>;
@@ -42,7 +39,6 @@ export type RepositoryContextValue = {
   refreshSyncStatus: () => Promise<void>;
   revokeSyncToken: (tokenId: string) => Promise<void>;
   loadActiveRepositoryHistory: () => Promise<void>;
-  forkFromVersion: (version: HistoryVersion) => Promise<void>;
 };
 
 export const RepositoryContext = createContext<RepositoryContextValue | null>(null);

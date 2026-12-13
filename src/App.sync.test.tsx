@@ -694,7 +694,7 @@ describe("App cloud sync and drafts", () => {
       baseRevision?: string | null;
       files?: Array<{ content: string; path: string; public: boolean; role: string }>;
     }> = [];
-    stubApiRoutes((url, init) => {
+    stubApiRoutes(async (url, init) => {
       const method = init?.method ?? "GET";
       if (url.includes("/api/auth/me")) return jsonResponse({ user: fetchState.user });
       if (url.endsWith("/api/app-state")) return jsonResponse({ state: null, updatedAt: null });
@@ -711,7 +711,8 @@ describe("App cloud sync and drafts", () => {
         return jsonResponse({
           desired: {
             createdAt: "2026-08-06T02:00:00.000Z",
-            revision: "sha256:first-empty-repo-draft",
+            revision: await repositoryFilesRevision(body.files!),
+            pending: true,
           },
         });
       }
@@ -748,7 +749,7 @@ describe("App cloud sync and drafts", () => {
     }, { timeout: 4_000 });
   });
 
-  it("clears an equivalent cached desired draft after the printer applies it", async () => {
+  it("clears a cached draft after apply and stages an undo after a subsequent edit", async () => {
     fetchState.user = { avatarUrl: null, displayName: "Tester", id: "u1", providers: [] };
     const appliedFile = {
       content: "[beacon]\nserial: ${KLIPPEE:beacon_serial}\n",
@@ -785,7 +786,15 @@ describe("App cloud sync and drafts", () => {
     setAccountStored("workspaceFilePath", "beacon.cfg");
     setAccountStored("workspaceContent", appliedFile.content);
 
-    stubApiRoutes((url) => {
+    const writes: Array<{ baseRevision: string; files: typeof appliedFile[] }> = [];
+    stubApiRoutes(async (url, init) => {
+      if (url.endsWith("/repo-applied-variable/pending") && init?.method === "PUT") {
+        const body = JSON.parse(String(init.body));
+        writes.push(body);
+        return jsonResponse({ desired: {
+          createdAt: history[0].createdAt, pending: true, revision: await repositoryFilesRevision(body.files),
+        } });
+      }
       if (url.includes("/api/auth/me")) return jsonResponse({ user: fetchState.user });
       if (url.endsWith("/api/app-state")) return jsonResponse({ state: null, updatedAt: null });
       if (url.endsWith("/api/printers")) return jsonResponse({ printers: [printer] });
@@ -830,5 +839,19 @@ describe("App cloud sync and drafts", () => {
     expect(storedPrinter.workspaceDraftFiles).toBeNull();
     expect(storedPrinter.workspaceDrafts).toEqual({});
     expect(screen.getByText("All changes saved")).toBeInTheDocument();
-  });
+
+    const editor = EditorView.findFromDOM(screen.getByRole("textbox", { name: "Edit beacon.cfg" }))!;
+    const change = "# local edit\n";
+    act(() => editor.dispatch({ changes: { from: 0, insert: change } }));
+    await waitFor(() => expect(writes).toHaveLength(1), { timeout: 4000 });
+    expect(writes[0].baseRevision).toBe(appliedRevision);
+    expect(writes[0].files[0].content).toBe(change + appliedFile.content);
+    const editedRevision = await repositoryFilesRevision(writes[0].files);
+    await waitFor(() => expect(getAccountStored<typeof printer[]>("printers", [])[0].workspaceBaseRevision).toBe(editedRevision));
+    act(() => editor.dispatch({ changes: { from: 0, to: change.length } }));
+    await waitFor(() => expect(writes).toHaveLength(2), { timeout: 4000 });
+    expect(writes[1]).toEqual({ baseRevision: editedRevision, files: [appliedFile] });
+    await waitFor(() => expect(screen.queryByText("Saving…")).not.toBeInTheDocument(), { timeout: 4000 });
+    expect(getAccountStored("workspaceContent", "")).toBe(appliedFile.content);
+  }, 15_000);
 });

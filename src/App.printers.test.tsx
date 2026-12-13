@@ -45,7 +45,8 @@ describe("App printers", () => {
 
     render(<App />);
 
-    await userEvent.click(await screen.findByRole("link", { name: "Printers" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Manage or switch printer" }));
+    expect(await screen.findByRole("heading", { name: "Printers" })).toBeInTheDocument();
 
     await waitFor(() => {
       expect(Array.from(document.querySelectorAll(".printer-fleet-select strong")).map((node) => node.textContent)).toEqual([
@@ -414,7 +415,10 @@ describe("App printers", () => {
     await userEvent.click(await screen.findByRole("link", { name: "Printers" }));
     await userEvent.click(await screen.findByRole("button", { name: "Add printer" }));
     await userEvent.click(await screen.findByRole("button", { name: /Custom printer/i }));
+    const add = within(screen.getByRole("dialog")).getByRole("button", { name: "Add printer" });
+    expect(add).toBeDisabled();
     await userEvent.type(await screen.findByLabelText(/Printer name/), "Printer 2");
+    expect(add).toBeEnabled();
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add printer" }));
 
     let storedPrinters = getAccountStored<Array<{

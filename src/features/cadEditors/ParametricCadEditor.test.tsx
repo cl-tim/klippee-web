@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runPythonCad, runScad, type CadRenderResult } from "../cad/browserCad";
+import { downloadBlob } from "../../rendering";
 import { ParametricCadEditor } from "./ParametricCadEditor";
 import { renderWithUi } from "../../test/uiTestUtils";
 
@@ -10,6 +11,7 @@ vi.mock("../openscad/OpenScadViewer", () => ({
 }));
 
 vi.mock("../cad/browserCad", () => ({ runPythonCad: vi.fn(), runScad: vi.fn() }));
+vi.mock("../../rendering", () => ({ downloadBlob: vi.fn() }));
 
 const renderResult = { buffer: new ArrayBuffer(100), duration: 125 };
 
@@ -59,6 +61,38 @@ describe("focused CAD editors", () => {
     expect(within(screen.getByRole("group", { name: "Row 1 (front)" })).getByRole("textbox", { name: "Compartment 1 label" })).toHaveValue("Short screws");
     expect(wall()).toHaveValue("1.35");
     expect(lip()).toHaveValue("Lite");
+  });
+
+  it("exports a selected parametric component through the shared STL lifecycle", async () => {
+    const engine = vi.mocked(runScad);
+    renderWithUi(<ParametricCadEditor kind="opengrid" />);
+    await screen.findByText(/Preview ready · 100 B/);
+
+    await userEvent.click(screen.getByRole("button", { name: "Export STL" }));
+
+    await waitFor(() => expect(engine).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mode: "export", mainFile: "openGrid.scad" }), expect.any(AbortSignal),
+    ));
+    expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "opengrid-lite-tile.stl");
+    expect(screen.getByRole("status")).toHaveTextContent("STL exported");
+  });
+
+  it("exports a labelled Gridfinity inlay as a ZIP through the shared lifecycle", async () => {
+    const engine = vi.mocked(runPythonCad);
+    renderWithUi(<ParametricCadEditor kind="gridfinity" />);
+    await userEvent.click(screen.getByRole("button", { name: "Labelled Bins", exact: true }));
+    await screen.findByText("3D preview ready");
+
+    await userEvent.click(screen.getByRole("button", { name: "Export with label inlay" }));
+
+    await waitFor(() => expect(engine).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: "gridfinity", mode: "inlay" }), expect.any(AbortSignal),
+    ));
+    const [blob, filename] = vi.mocked(downloadBlob).mock.lastCall!;
+    expect(blob).toBeInstanceOf(Blob);
+    expect((blob as Blob).type).toBe("application/zip");
+    expect(filename).toMatch(/\.zip$/);
+    expect(screen.getByRole("status")).toHaveTextContent("STL and label inlay downloaded");
   });
 
   it("opens Bins by default and retains the saved settings for each component", async () => {

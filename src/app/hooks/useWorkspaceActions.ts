@@ -13,7 +13,6 @@ import {
 } from "../../packageBuilder";
 import type { ConfigFile } from "../../types";
 import type { StarterConfig } from "../../starterConfigs";
-import { useAccountStorage } from "../contexts/useAccountStorage";
 import {
   normalizeWorkspaceFolderPath,
   planWorkspaceMove,
@@ -52,85 +51,58 @@ export function useWorkspaceActions({
   workspaceFilePath,
   getWorkspaceContext,
 }: WorkspaceActionsOptions) {
-  const { saveStored } = useAccountStorage();
   const importSequenceRef = useRef(0);
-  // Update the working file set without creating a HistoryVersion. The draft
-  // is persisted to localStorage so it survives reload; the physical printer
-  // creates immutable history only when it applies or captures configuration.
-  function mutateDraftFiles(files: ConfigFile[]) {
-    setWorkspaceDraftFiles(files);
-    saveStored("workspaceDraftFiles", files);
-    const firstFile = files.find((file) => file.path === workspaceFilePath) ?? files[0];
-    if (firstFile) {
-      setWorkspaceFilePath(firstFile.path);
-      const draftedContent = workspaceDrafts[firstFile.path] ?? firstFile.content;
-      setWorkspaceContent(draftedContent);
-      saveStored("workspaceContent", draftedContent);
-    }
-  }
-
-  function replaceStructuralDraft(files: ConfigFile[], preferredPath: string) {
-    setWorkspaceDraftFiles(files);
+  // Structural operations consume pendingWorkspaceFiles, which already has
+  // staged content edits overlaid. Materialize them into the next file set and
+  // clear path-based overrides so they cannot shadow replacements or revive a
+  // file after deletion and recreation.
+  function commitStructuralDraft(files: ConfigFile[], preferredPath: string) {
+    const nextFiles = sortConfigFiles(files);
+    setWorkspaceDraftFiles(nextFiles);
     setWorkspaceDrafts({});
-    saveStored("workspaceDraftFiles", files);
-    saveStored("workspaceDrafts", {});
-    const selectedFile = files.find((file) => file.path === preferredPath) ?? files[0];
+    const selectedFile = nextFiles.find((file) => file.path === preferredPath) ?? nextFiles[0];
     if (selectedFile) {
       setWorkspaceFilePath(selectedFile.path);
       setWorkspaceContent(selectedFile.content);
-      saveStored("workspaceContent", selectedFile.content);
     }
   }
   function selectWorkspaceFile(file: ConfigFile) {
     setWorkspaceFilePath(file.path);
     setWorkspaceContent(workspaceDrafts[file.path] ?? file.content);
-    saveStored("workspaceContent", workspaceDrafts[file.path] ?? file.content);
   }
 
   function updateWorkspaceContent(value: string) {
     if (!currentWorkspaceFile) {
       setWorkspaceContent(value);
-      saveStored("workspaceContent", value);
       return;
     }
 
     setWorkspaceContent(value);
     setWorkspaceDrafts((current) => {
       const next = { ...current };
-      if (value === currentWorkspaceFile.content) {
+      if (value === currentWorkspaceFile.content && !selectedPrinter?.repositoryId) {
         delete next[currentWorkspaceFile.path];
       } else {
         next[currentWorkspaceFile.path] = value;
       }
-      saveStored("workspaceDrafts", next);
       return next;
     });
-    saveStored("workspaceContent", value);
   }
 
   function replaceWorkspaceDraftFiles(files: ConfigFile[]) {
-    setWorkspaceDraftFiles(files);
-    setWorkspaceDrafts({});
-    saveStored("workspaceDraftFiles", files);
-    saveStored("workspaceDrafts", {});
-    const firstFile = files.find((file) => file.path === workspaceFilePath) ?? files[0];
-    if (firstFile) {
-      setWorkspaceFilePath(firstFile.path);
-      setWorkspaceContent(firstFile.content);
-      saveStored("workspaceContent", firstFile.content);
-    }
+    commitStructuralDraft(files, workspaceFilePath);
   }
 
   function applyImportedWorkspaceFiles(importedFiles: ConfigFile[], rejectedCount = 0) {
     const importedByPath = new Map(importedFiles.map((file) => [file.path, file]));
     const keptFiles = pendingWorkspaceFiles.filter((file) => !importedByPath.has(file.path));
-    const nextFiles = sortConfigFiles([...keptFiles, ...importedFiles]);
+    const nextFiles = [...keptFiles, ...importedFiles];
     const rejectedSummary =
       rejectedCount > 0
         ? `; skipped ${rejectedCount} non-config or sensitive file${rejectedCount === 1 ? "" : "s"}`
         : "";
 
-    mutateDraftFiles(nextFiles);
+    commitStructuralDraft(nextFiles, workspaceFilePath);
     setBuildStatus(
       `Imported ${importedFiles.length} config file${importedFiles.length === 1 ? "" : "s"}${rejectedSummary} (draft; apply it explicitly on the printer when ready)`,
     );
@@ -147,7 +119,7 @@ export function useWorkspaceActions({
       return;
     }
 
-    const nextFiles = sortConfigFiles([
+    const nextFiles: ConfigFile[] = [
       ...pendingWorkspaceFiles,
       {
         content: "",
@@ -155,10 +127,8 @@ export function useWorkspaceActions({
         public: false,
         role: inferRole(path),
       },
-    ]);
-    mutateDraftFiles(nextFiles);
-    setWorkspaceFilePath(path);
-    setWorkspaceContent("");
+    ];
+    commitStructuralDraft(nextFiles, path);
     setBuildStatus(`Created ${path} (draft)`);
   }
 
@@ -174,11 +144,9 @@ export function useWorkspaceActions({
       return;
     }
 
-    const nextFiles = sortConfigFiles(
-      plan.files.map((file) => ({ ...file, role: inferRole(file.path) })),
-    );
+    const nextFiles = plan.files.map((file) => ({ ...file, role: inferRole(file.path) }));
     const selectedPath = plan.movedPaths.get(workspaceFilePath) ?? workspaceFilePath;
-    replaceStructuralDraft(nextFiles, selectedPath);
+    commitStructuralDraft(nextFiles, selectedPath);
     const includeSummary = plan.includeReferences.length > 0
       ? ` and updated ${plan.includeReferences.length} include reference${plan.includeReferences.length === 1 ? "" : "s"}`
       : "";
@@ -197,9 +165,9 @@ export function useWorkspaceActions({
       return;
     }
 
-    const nextFiles = sortConfigFiles(plan.files.map((file) => ({ ...file, role: inferRole(file.path) })));
+    const nextFiles = plan.files.map((file) => ({ ...file, role: inferRole(file.path) }));
     const selectedPath = plan.movedPaths.get(workspaceFilePath) ?? workspaceFilePath;
-    replaceStructuralDraft(nextFiles, selectedPath);
+    commitStructuralDraft(nextFiles, selectedPath);
     const includeSummary = plan.includeReferences.length > 0
       ? ` and updated ${plan.includeReferences.length} include reference${plan.includeReferences.length === 1 ? "" : "s"}`
       : "";
@@ -213,8 +181,8 @@ export function useWorkspaceActions({
       setBuildStatus("Keep at least one config file");
       return;
     }
-    const nextFiles = sortConfigFiles(pendingWorkspaceFiles.filter((file) => file.path !== path));
-    mutateDraftFiles(nextFiles);
+    const nextFiles = pendingWorkspaceFiles.filter((file) => file.path !== path);
+    commitStructuralDraft(nextFiles, workspaceFilePath);
     setBuildStatus(`Deleted ${path} (draft)`);
   }
 
@@ -224,14 +192,12 @@ export function useWorkspaceActions({
       setBuildStatus(`${path} is empty`);
       return;
     }
-    const nextFiles = sortConfigFiles(
-      pendingWorkspaceFiles.filter((file) => !file.path.startsWith(`${path}/`)),
-    );
+    const nextFiles = pendingWorkspaceFiles.filter((file) => !file.path.startsWith(`${path}/`));
     if (nextFiles.length === 0) {
       setBuildStatus("Keep at least one config file");
       return;
     }
-    replaceStructuralDraft(nextFiles, workspaceFilePath);
+    commitStructuralDraft(nextFiles, workspaceFilePath);
     setBuildStatus(
       `Deleted ${filesToDelete.length} config file${filesToDelete.length === 1 ? "" : "s"} from ${path} (draft)`,
     );
@@ -348,7 +314,7 @@ export function useWorkspaceActions({
 
   function useStarterConfig(starter: StarterConfig) {
     const files = starter.files.map((file) => ({ ...file }));
-    mutateDraftFiles(files);
+    commitStructuralDraft(files, workspaceFilePath);
     setPackageDraft((current) => ({
       ...current,
       description: starter.description,

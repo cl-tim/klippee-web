@@ -7,6 +7,7 @@ import {
 import { maxRenderedPackageBytes, renderedZipArtifactTtlSeconds } from "./constants";
 import { printerVariableValuesForRequest } from "./printerShared";
 import type { Env, VariableValues } from "./types";
+import { validatePackageVariables } from "./validation";
 import { nowIso } from "./util";
 
 export { PackageRenderLimitError, unresolvedTemplateVariables };
@@ -17,6 +18,18 @@ export function renderPackageFiles(
   limitBytes = maxRenderedPackageBytes,
 ) {
   return renderTemplateFiles(files, values, limitBytes);
+}
+
+/** Render one package snapshot and collect the shared validation results used by preview and ZIP routes. */
+export function renderAndValidatePackageFiles(pkg: ConfigPackage, values: VariableValues) {
+  const errors = validatePackageVariables(pkg, values);
+  const renderedFiles = renderPackageFiles(pkg.files, values).map(({ content, path, role }) => ({
+    content, path, role, unresolvedVariables: unresolvedTemplateVariables(content),
+  }));
+  const unresolvedVariables = Array.from(
+    new Set(renderedFiles.flatMap((file) => file.unresolvedVariables)),
+  );
+  return { errors, renderedFiles, unresolvedVariables };
 }
 
 export function safeZipFilename(value: string) {

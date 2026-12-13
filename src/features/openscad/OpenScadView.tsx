@@ -11,6 +11,7 @@ import { useFileDrop } from "../../lib/useFileDrop";
 import { downloadBlob } from "../../rendering";
 import { runPythonCad, runScad, type CadRenderResult, type PythonRequest, type ScadInput } from "../cad/browserCad";
 import { useCadPreview } from "../cad/useCadPreview";
+import { useCadExport } from "../cad/useCadExport";
 import { createDefaultOpenScadFiles } from "./defaultWorkspace";
 import { defaultOpenScadParameterValues, parseOpenScadParameters } from "./parameterParser";
 import { OpenScadViewer } from "./OpenScadViewer";
@@ -74,7 +75,6 @@ export function OpenScadView() {
   const [parameterValues, setParameterValues] = useState<Record<string, OpenScadParameterValue>>(
     initialWorkspace.parameterValues,
   );
-  const [exporting, setExporting] = useState(false);
   const [status, setStatus] = useState(initialWorkspace.restored ? "Restored browser workspace" : "");
   const [error, setError] = useState("");
   const [persistenceError, setPersistenceError] = useState("");
@@ -101,6 +101,36 @@ export function OpenScadView() {
     syncValues(main.parameters ?? parseOpenScadParameters(main.source), false);
   }
 
+  const request = useMemo<StudioRenderInput | null>(() => {
+    if (currentEngine === "openscad") {
+      if (!currentFile?.source.trim()) return null;
+      return {
+        files: files.filter((file) => (file.engine ?? "openscad") === "openscad")
+          .map(({ name, source }) => ({ name, source })),
+        mainFile,
+        parameters: parameterValues,
+      };
+    }
+    return currentFile?.plan ? { kind: "build123d", plan: currentFile.plan, parameters: parameterValues } : null;
+  }, [currentEngine, currentFile, files, mainFile, parameterValues]);
+  const cadExport = useCadExport({
+    blocked: !request,
+    render: (_mode: "stl", signal) => {
+      if (!request) throw new Error("Choose a valid CAD file before exporting.");
+      return renderWorkspace(request, signal, "export");
+    },
+    download: ({ buffer: stl }) => downloadBlob(
+      new Blob([stl], { type: "model/stl" }),
+      `${mainFile.replace(/\.(?:scad|py)$/i, "")}.stl`,
+    ),
+    onStart: () => { setError(""); setStatus("Exporting STL in browser"); },
+    onSuccess: () => setStatus("Normal STL exported"),
+    onError: (error) => {
+      setError(error instanceof Error ? error.message : "Could not export the STL.");
+      setStatus("Export failed");
+    },
+  });
+  const { exporting } = cadExport;
   const {
     conversionTarget,
     convertCadFile,
@@ -122,18 +152,6 @@ export function OpenScadView() {
     setStatus,
   });
   const { isDragActive, dropProps } = useFileDrop((droppedFiles) => void importFiles(droppedFiles));
-  const request = useMemo<StudioRenderInput | null>(() => {
-    if (currentEngine === "openscad") {
-      if (!currentFile?.source.trim()) return null;
-      return {
-        files: files.filter((file) => (file.engine ?? "openscad") === "openscad")
-          .map(({ name, source }) => ({ name, source })),
-        mainFile,
-        parameters: parameterValues,
-      };
-    }
-    return currentFile?.plan ? { kind: "build123d", plan: currentFile.plan, parameters: parameterValues } : null;
-  }, [currentEngine, currentFile, files, mainFile, parameterValues]);
   const preview = useCadPreview(convertingCad || importingUrl ? null : request, renderWorkspace, mainFile);
   const buffer = request ? preview.result?.buffer ?? null : null;
   const duration = preview.result?.duration;
@@ -203,36 +221,10 @@ export function OpenScadView() {
     setStatus("");
   }
 
-  async function exportStl() {
-    if (operationPending || !request || requestControllerRef.current) return;
-    const controller = new AbortController();
-    requestControllerRef.current = controller;
-    setExporting(true);
-    setError("");
-    setStatus("Exporting STL in browser");
-
-    try {
-      const { buffer: stl } = await renderWorkspace(request, controller.signal, "export");
-      if (controller.signal.aborted) return;
-      if (stl.byteLength <= 84) throw new Error("The CAD engine returned an empty STL.");
-      downloadBlob(new Blob([stl], { type: "model/stl" }), `${mainFile.replace(/\.(?:scad|py)$/i, "")}.stl`);
-      setStatus("Normal STL exported");
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      setError(error instanceof Error ? error.message : "Could not export the STL.");
-      setStatus("Export failed");
-    } finally {
-      if (requestControllerRef.current === controller) {
-        requestControllerRef.current = null;
-        setExporting(false);
-      }
-    }
-  }
-
   function reset() {
     requestControllerRef.current?.abort();
     requestControllerRef.current = null;
-    setExporting(false);
+    cadExport.cancel();
     resetImportState();
     const resetFiles = createDefaultOpenScadFiles();
     setFiles(resetFiles);
@@ -424,7 +416,7 @@ export function OpenScadView() {
           <Text c="dimmed" size="sm" mih="2lh" lineClamp={2} title={previewStatus} role="status">{previewStatus}</Text>
           <Group className="cad-preview-actions" gap="xs" wrap="wrap">
             {preview.error && <Button onClick={preview.retry} type="button" variant="default">Retry preview</Button>}
-            <Button className="primary-action" disabled={operationPending || !request} onClick={() => void exportStl()} type="button" variant="default"><Download aria-hidden="true" size={16} />Export STL</Button>
+            <Button className="primary-action" disabled={operationPending || !request} onClick={() => void cadExport.exportFile("stl")} type="button" variant="default"><Download aria-hidden="true" size={16} />Export STL</Button>
             <MoreActions label="More CAD actions">
               <Menu.Item leftSection={<Download size={16} />} onClick={downloadSource}>Download {currentEngine === "openscad" ? "SCAD" : "Python"}</Menu.Item>
               <Menu.Item color="var(--destructive)" disabled={files.length === 1} leftSection={<Trash2 size={16} />} onClick={() => removeFile(mainFile)}>Remove entry file</Menu.Item>

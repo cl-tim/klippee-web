@@ -6,7 +6,7 @@ import { json } from "./http";
 import { RepositoryRepository } from "./repositories/RepositoryRepository";
 import { storeRepositoryFiles } from "./repositoryFiles";
 import { maxRepositoryVersions, storageQuotaExceeded } from "./storageLimits";
-import type { Env, RepositoryVersionRow } from "./types";
+import type { D1Client, Env, RepositoryVersionRow } from "./types";
 import { nowIso } from "./util";
 import {
   describeInvalidFiles,
@@ -49,6 +49,7 @@ export async function createRepositoryVersionFromFiles(
   files: unknown,
   message: string | null,
   source: string,
+  db: D1Client = writeDb(env),
 ) {
   const parsedMessage = parseRepositoryVersionMessage(message);
   if (!parsedMessage.ok) {
@@ -74,7 +75,6 @@ export async function createRepositoryVersionFromFiles(
     };
   }
 
-  const db = writeDb(env);
   const quotaState = await RepositoryRepository.countVersions(db, userId, repositoryId);
   if (quotaState && quotaState.count >= maxRepositoryVersions) {
     return {

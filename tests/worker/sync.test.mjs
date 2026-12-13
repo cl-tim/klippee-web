@@ -406,6 +406,53 @@ describe("worker API smoke: sync", () => {
     assert.deepEqual(unsafeHostLocalCaptureBody.variables, ["auth_token"]);
   });
 
+  it("reports a conflict when another staged revision wins before the response reread", async () => {
+    const sessionHeaders = {
+      cookie: `__Host-klippee_session=${SESSION_TOKEN}`,
+      "content-type": "application/json",
+      origin: WORKER_ORIGIN,
+    };
+    const versions = await dispatch("/api/repos/repo_1/versions", { headers: sessionHeaders });
+    const versionsBody = await versions.json();
+    assert.equal(versions.status, 200);
+
+    const submittedFiles = [{
+      content: "[printer]\nkinematics: cartesian\nmax_velocity: 301\n",
+      path: "printer.cfg",
+      public: false,
+      role: "entrypoint",
+    }];
+    const concurrentFiles = [{
+      content: "[printer]\nkinematics: cartesian\nmax_velocity: 302\n",
+      path: "printer.cfg",
+      public: false,
+      role: "entrypoint",
+    }];
+    const concurrentFilesJson = JSON.stringify(concurrentFiles).replaceAll("'", "''");
+    await db.prepare(`CREATE TRIGGER pending_revision_race
+      AFTER UPDATE OF pending_files_json ON repositories
+      WHEN NEW.id = 'repo_1' AND NEW.pending_files_json IS NOT NULL
+      BEGIN
+        UPDATE repositories SET pending_files_json = '${concurrentFilesJson}' WHERE id = NEW.id;
+      END`).run();
+    try {
+      const response = await dispatch("/api/repos/repo_1/pending", {
+        body: JSON.stringify({ baseRevision: versionsBody.desired.revision, files: submittedFiles }),
+        headers: sessionHeaders,
+        method: "PUT",
+      });
+      const body = await response.json();
+      assert.equal(response.status, 409);
+      assert.equal(body.code, "desired_configuration_conflict");
+      assert.notEqual(body.current.revision, versionsBody.desired.revision);
+      const stored = await db.prepare("SELECT pending_files_json FROM repositories WHERE id = 'repo_1'").first();
+      assert.deepEqual(JSON.parse(stored.pending_files_json), concurrentFiles);
+    } finally {
+      await db.prepare("DROP TRIGGER pending_revision_race").run();
+      await db.prepare("UPDATE repositories SET pending_files_json = NULL, pending_updated_at = NULL WHERE id = 'repo_1'").run();
+    }
+  });
+
   it("rejects a first rendered capture until the printer proves its desired baseline", async () => {
     const sessionHeaders = {
       cookie: `__Host-klippee_session=${SESSION_TOKEN}`,

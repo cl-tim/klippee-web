@@ -1,3 +1,4 @@
+import { nowIso } from "./util";
 import { readDb } from "./db";
 import { loadRepositoryFiles, repositoryFilesRevision, type RepositoryBlobCache } from "./repositoryFiles";
 import { RepositoryRepository } from "./repositories/RepositoryRepository";
@@ -71,4 +72,21 @@ export function desiredConfigurationDescriptor(desired: DesiredConfiguration) {
     versionId: desired.version.id,
     versionNumber: desired.version.version_number,
   };
+}
+
+/** Both editors replace one bounded inline draft, conditional on the exact repository state they read. */
+export async function stageDesiredFiles(db: D1Client, input: {
+  repositoryId: string;
+  files: StoredConfigFile[];
+  desired: DesiredConfiguration | null;
+  latestVersionId: string | null;
+}) {
+  const timestamp = nowIso();
+  const filesJson = input.files.length ? JSON.stringify(input.files) : null;
+  const staged = await RepositoryRepository.stagePending(db, {
+    repositoryId: input.repositoryId, filesJson,
+    pendingUpdatedAt: filesJson ? timestamp : null, updatedAt: timestamp,
+    expectedPending: input.desired?.pendingFilesJson ?? null, expectedLatest: input.latestVersionId,
+  });
+  return (staged.meta.changes ?? 0) > 0 ? timestamp : null;
 }

@@ -21,13 +21,11 @@ const textSourcePaths = {
   openScadWorkspaceStorage: "src/features/openscad/workspaceStorage.ts",
   orcaWorkspaceView: "src/features/workflows/OrcaWorkspaceView.tsx",
   packageActions: "src/app/hooks/usePackageActions.ts",
-  parametricCadEditor: "src/features/cadEditors/ParametricCadEditor.tsx",
   printerCatalog: "src/orcaPrinterCatalog.ts",
   printerDetailsModal: "src/features/workflows/PrinterDetailsModal.tsx",
   printerManagement: "src/features/workflows/printerManagement.ts",
   printerManagementComponents: "src/features/workflows/components/PrinterManagementComponents.tsx",
   printerSyncPanel: "src/features/workflows/PrinterSyncPanel.tsx",
-  printersHook: "src/app/hooks/usePrinters.ts",
   printersView: "src/features/workflows/PrintersView.tsx",
   publicConfigWorkspace: "src/features/workflows/PublicConfigWorkspace.tsx",
   registryPublisherModal: "src/features/workflows/components/RegistryPublisherModal.tsx",
@@ -84,13 +82,11 @@ const {
   openScadWorkspaceStorage,
   orcaWorkspaceView,
   packageActions,
-  parametricCadEditor,
   printerCatalog,
   printerDetailsModal,
   printerManagement,
   printerManagementComponents,
   printerSyncPanel,
-  printersHook,
   printersView,
   publicConfigWorkspace,
   registryPublisherModal,
@@ -171,13 +167,7 @@ assert(
   "Web manifest must expose a square high-resolution Klippee icon",
 );
 
-assert(
-  appConstants.indexOf('"Printers"') < appConstants.indexOf('"Setup"')
-    && appConstants.includes('Gridfinity: "Gridfinity Editor"')
-    && appConstants.includes('OpenGrid: "OpenGrid Editor"')
-    && appConstants.includes('Underware: "OpenGrid Underware Editor"'),
-  "Primary navigation should keep Printers first and expose all three focused CAD editors",
-);
+// App.shell.test.tsx exercises navigation, protected routes and account controls.
 assert(!appConstants.includes("STL Tools") && !app.includes('/stl-tools'), "Removed STL tools must not remain in navigation or routing");
 assert(app.includes('from "./app/constants"'), "App shell should import shared app constants");
 assert(
@@ -187,21 +177,9 @@ assert(
 );
 assert(workflowViews.includes("export function SlicerWorkspaceView"), "Slicer workspace view should live in the workflow feature module");
 assert(!app.includes("function WorkflowView"), "Old setup WorkflowView scaffold should stay removed");
-assert(appConstants.includes('Setup: "Klipper Workspace"'), "Setup tab should be labeled Klipper Workspace in the sidebar");
-assert(app.includes("protectedTabLocked"), "Protected tabs must stay behind the auth gate");
-assert(app.includes("AuthRequiredPanel"), "Protected-tab auth gate is missing");
-assert(workflowViews.includes('sizeClass="login-modal"') && modalShell.includes("Modal.Content") && modalShell.includes("Modal.Title") && modalShell.includes("returnFocus trapFocus"), "Login modal semantics and focus management are missing");
-assert(workflowViews.includes('closeLabel="Close login"'), "Login modal needs an accessible close button");
-assert(authPanel.includes('label: "GitHub"') && authPanel.includes('aria-label={`${label} connected`}'), "Linked accounts should render their provider name and connection status");
-assert(workflowViews.includes('className="sign-out-button"'), "Sign out action should have a distinct danger style hook");
-assert(printersHook.includes("generatedPrinterName"), "New printers should receive generated names instead of requiring inline entry");
+
 assert(app.includes("PrinterDetailsModal"), "Printer name and description editing should happen in a modal");
-assert(
-  slicerPrinterCard.includes("Manage or switch printer")
-    && !slicerPrinterCard.includes("<select")
-    && printersView.includes("selectPrinter(printer.id)"),
-  "Printer switching should live only in the Printers workflow",
-);
+
 assert(workflowViews.includes('"slicer-editor"'), "Workspace editor pane surface is missing");
 assert(
   slicerWorkspaceEditor.includes("Publish to Shared Configs")
@@ -265,18 +243,7 @@ assert(
     && app.includes('<ParametricCadEditor key={`underware-${navigationKey}`} kind="underware" />'),
   "Gridfinity, OpenGrid, and OpenGrid Underware routes must use the focused CAD editor",
 );
-assert(
-  parametricCadEditor.includes('className="cad-editor-workspace"')
-    && parametricCadEditor.includes('aria-label="Component library"')
-    && parametricCadEditor.includes('aria-label="Component parameters"'),
-  "Focused CAD editors need distinct component, preview, and parameter panels",
-);
-assert(
-  parametricCadEditor.includes("useCadPreview(")
-    && parametricCadEditor.includes('mode: "export"')
-    && parametricCadEditor.includes("runScad"),
-  "Focused CAD editors must preview and export in the browser worker",
-);
+// CAD editor interaction tests exercise the preview and export requests.
 assert(
   cadEditorLibraries.includes('id: "gridfinity-rebuilt-bin"')
     && cadEditorLibraries.includes('id: "gridfinity-rebuilt-lite-bin"')
@@ -303,7 +270,6 @@ assert(logDiagnosticsView.includes("downloadKlippyHtmlReport"), "Log Diagnostics
 assert(openScadView.includes('className="openscad-workspace"'), "OpenSCAD workspace surface is missing");
 assert(openScadView.includes("parseOpenScadParameters"), "OpenSCAD Customizer parameter parsing is not wired in");
 assert(cadParameterControl.includes("parameter.description"), "OpenSCAD parameter descriptions are not rendered");
-assert(openScadView.includes("useCadPreview(") && openScadView.includes('controller.signal, "export"'), "OpenSCAD must preview automatically and export separately");
 assert(!openScadView.includes('"Fine"'), "OpenSCAD Studio should not expose selectable render quality");
 assert(openScadView.includes("runScad"), "CAD rendering must use the browser worker");
 assert(

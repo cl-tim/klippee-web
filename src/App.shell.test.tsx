@@ -38,6 +38,10 @@ describe("App shell", () => {
       "/gridfinity", "/opengrid", "/opengrid-underware",
     ]);
 
+    for (const name of ["Gridfinity Editor", "OpenGrid Editor", "OpenGrid Underware Editor"]) {
+      expect(within(cadNav).getByRole("link", { name })).toBeInTheDocument();
+    }
+
     const support = screen.getByRole("link", { name: /support me/i });
     expect(support).toHaveAttribute("href", "https://ko-fi.com/tquinn");
 
@@ -77,6 +81,21 @@ describe("App shell", () => {
     // Default tab is Setup, which is protected; with no signed-in user the auth gate shows.
     expect(await screen.findByText("Sign in required")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Sign in required" })).toBeInTheDocument();
+  });
+
+  it("offers both providers in the login dialog and restores focus on close", async () => {
+    render(<App />);
+    const login = await screen.findByRole("button", { name: "Login" });
+    await userEvent.click(login);
+    const dialog = await screen.findByRole("dialog", { name: "Login" });
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    for (const provider of ["GitHub", "Discord"]) {
+      expect(within(dialog).getByRole("link", { name: provider }))
+        .toHaveAttribute("href", `/api/auth/${provider.toLowerCase()}/start`);
+    }
+    await userEvent.click(within(dialog).getByRole("button", { name: "Close login" }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await waitFor(() => expect(login).toHaveFocus());
   });
 
   it("opens the shared local workspace without showing browser account controls", async () => {

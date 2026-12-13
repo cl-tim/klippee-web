@@ -20,7 +20,7 @@ import { initialPrinter } from "../../data";
 import { type PrinterCatalogOption } from "../../orcaPrinterCatalog";
 import { starterConfigs, type StarterConfig } from "../../starterConfigs";
 import type { VariableValues } from "../../rendering";
-import type { AuthUser, PackageDraft, PrinterRecord, SyncTokenRecord, Tab } from "../types";
+import type { AuthUser, PackageDraft, PrinterRecord, Tab } from "../types";
 import type { ConfigFile, HistoryVersion, PrinterState } from "../../types";
 
 /** The live workspace slices a printer record snapshots when deactivated. */
@@ -44,7 +44,6 @@ type UsePrintersOptions = {
     printerName: string,
     workspaceRecord?: PrinterRecord,
   ) => Promise<void>;
-  loadSyncTokens: (repositoryId: string | null) => Promise<void>;
   /** Adopt the given repository binding (state + persistence). */
   onRepositoryChange: (repositoryId: string | null) => void;
   /** Reset the workspace to empty after the last printer is deleted. */
@@ -55,8 +54,6 @@ type UsePrintersOptions = {
   setCloudStatus: (status: string) => void;
   setPackageDraft: Dispatch<SetStateAction<PackageDraft>>;
   setRepoStatus: (status: string) => void;
-  setSyncStatus: (status: string) => void;
-  setSyncTokens: (tokens: SyncTokenRecord[]) => void;
   updatePrinterState: (update: (current: PrinterState) => PrinterState) => PrinterState;
 };
 
@@ -75,7 +72,6 @@ export function usePrinters({
   initialSelectedPrinterId,
   initialValues,
   loadRepositoryHistory,
-  loadSyncTokens,
   onRepositoryChange,
   resetWorkspace,
   restoreWorkspaceForPrinter,
@@ -83,8 +79,6 @@ export function usePrinters({
   setCloudStatus,
   setPackageDraft,
   setRepoStatus,
-  setSyncStatus,
-  setSyncTokens,
   updatePrinterState,
 }: UsePrintersOptions) {
   const { saveStored } = useAccountStorage();
@@ -459,7 +453,6 @@ export function usePrinters({
       name: nextPrinter.name,
     }));
     setRepoStatus(`Loading ${nextPrinter.name}`);
-    void loadSyncTokens(nextPrinter.repositoryId ?? null);
 
     try {
       if (nextPrinter.repositoryId) {
@@ -468,8 +461,7 @@ export function usePrinters({
         restoreWorkspaceForPrinter(nextPrinter);
         setRepoStatus("Create a repo for this printer");
       }
-      setSyncStatus(nextPrinter.repositoryId ? "Refresh to check sync" : "Connect a cloud repo to check sync");
-      setPrinterStatus("");
+      if (printerSwitchSequenceRef.current === switchSequence) setPrinterStatus("");
     } finally {
       if (printerSwitchSequenceRef.current === switchSequence) {
         setSwitchingPrinterId("");
@@ -544,7 +536,6 @@ export function usePrinters({
       name: record.name,
     }));
     setPackageDraft((current) => ({ ...current, printer: record.name, title: `${record.name} package` }));
-    setSyncTokens([]);
     restoreWorkspaceForPrinter(record);
     // Seed the matching starter as the printer's initial workspace draft when
     // the user picked a catalog kinematic template. Custom printers stay
@@ -564,7 +555,6 @@ export function usePrinters({
     }
     setPrinterStatus(`Created ${record.name}`);
     setRepoStatus("Create a repo for this printer");
-    setSyncStatus("Connect a cloud repo to check sync");
   }
 
   function openPrinterDetailsEditor(id: string) {
@@ -666,7 +656,6 @@ export function usePrinters({
         latestVersionId: nextPrinter?.latestVersionId ?? 0,
         name: nextPrinter?.name ?? initialPrinter.name,
       }));
-      void loadSyncTokens(nextPrinter?.repositoryId ?? null);
       if (nextPrinter?.repositoryId) {
         void loadRepositoryHistory(nextPrinter.repositoryId, nextPrinter.name, nextPrinter);
       } else if (nextPrinter) {
@@ -674,7 +663,6 @@ export function usePrinters({
         setRepoStatus("Create a repo for this printer");
       } else {
         resetWorkspace();
-        setSyncTokens([]);
         setRepoStatus("Create a cloud repo when ready");
       }
     }

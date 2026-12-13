@@ -7,6 +7,30 @@ function stats(time: number, boxRead: number, boxReceive: number, mainReceive: n
 }
 
 describe("Klippy log analyzer", () => {
+  it("keeps findings identical between single-input and chunked streaming analysis", () => {
+    const text = [
+      "Start printer at Thu Aug  6 09:14:00 2026 (1786007640.0 124760.0)",
+      stats(124786.1, 200, 1536, 1536),
+      "Starting SD card print (position 0)",
+      "No trigger on probe after full movement",
+      "Transition to shutdown state: Probe did not trigger",
+    ].join("\n");
+    const streaming = new StreamingKlippyLogAnalyzer({ byteSize: new Blob([text]).size, fileName: "klippy.log" });
+    streaming.beginSource({
+      compressed: false,
+      kind: "klippy",
+      lineCount: 0,
+      name: "klippy.log",
+      size: new Blob([text]).size,
+    });
+    for (let offset = 0; offset < text.length; offset += 11) {
+      streaming.pushChunk(text.slice(offset, offset + 11));
+    }
+    streaming.endSource();
+
+    expect(streaming.finish()).toEqual(analyzeKlippyLog(text, { fileName: "klippy.log" }));
+  });
+
   it.each([
     "No trigger on probe after full movement",
     "Homing failed: No trigger on probe after full movement",

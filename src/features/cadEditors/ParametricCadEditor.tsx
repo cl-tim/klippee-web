@@ -6,11 +6,12 @@ import {
   Search,
 } from "lucide-react";
 import { Badge, Button, Group, NativeSelect, Stack, Text, TextInput, Title, UnstyledButton } from "@mantine/core";
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useMemo, useState, type CSSProperties } from "react";
 import { formatBytes } from "../../app/format";
 import { downloadBlob } from "../../rendering";
 import { runScad, type CadRenderResult, type ScadRequest } from "../cad/browserCad";
 import { useCadPreview } from "../cad/useCadPreview";
+import { useCadExport } from "../cad/useCadExport";
 import { OpenScadViewer } from "../openscad/OpenScadViewer";
 import {
   cadEditorLibraries,
@@ -110,10 +111,8 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
     };
   });
   const [filter, setFilter] = useState("");
-  const [exporting, setExporting] = useState(false);
   const [exportStatus, setExportStatus] = useState("");
   const [exportError, setExportError] = useState("");
-  const requestControllerRef = useRef<AbortController | null>(null);
   const model = library.models.find((candidate) => candidate.id === modelId) ?? initialModel;
   const componentKey = model.variantKey ?? model.id;
   const designs = library.models.filter((candidate) => (candidate.variantKey ?? candidate.id) === componentKey);
@@ -131,12 +130,18 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
   const preview = useCadPreview(labelledBins ? null : request, runScad<CadRenderResult>, model.id);
   const buffer = preview.result?.buffer ?? null;
   const duration = preview.result?.duration;
+  const cadExport = useCadExport({
+    render: (_mode: "export", signal) => runScad<CadRenderResult>({ ...request, mode: "export" }, signal),
+    download: ({ buffer: stl }) => downloadBlob(new Blob([stl], { type: "model/stl" }), `${model.id}.stl`),
+    onStart: () => { setExportStatus(""); setExportError(""); },
+    onSuccess: () => setExportStatus("STL exported"),
+    onError: (error) => setExportError(error instanceof Error ? error.message : "Could not export the STL."),
+  });
+  const { exporting } = cadExport;
   const status = exporting ? "Preparing printable STL"
     : exportStatus || (preview.pending ? "Generating preview"
       : preview.error ? "Preview failed"
         : buffer ? `Preview ready · ${formatBytes(buffer.byteLength)}${duration ? ` · ${(duration / 1000).toFixed(1)}s` : ""}` : "");
-
-  useEffect(() => () => requestControllerRef.current?.abort(), []);
 
   useEffect(() => {
     try {
@@ -166,7 +171,7 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
 
   function chooseModel(nextModel: CadComponentModel) {
     if (!labelledBins && nextModel.id === model.id) return;
-    requestControllerRef.current?.abort();
+    cadExport.cancel();
     setLabelledBins(false);
     setModelId(nextModel.id);
     setParametersByModel((current) => ({
@@ -191,35 +196,10 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
   }
 
   function reset() {
-    requestControllerRef.current?.abort();
+    cadExport.cancel();
     setParametersByModel((current) => ({ ...current, [model.id]: defaultValuesFor(model) }));
     setExportError("");
     setExportStatus("");
-  }
-
-  async function exportStl() {
-    if (requestControllerRef.current) return;
-    const controller = new AbortController();
-    requestControllerRef.current = controller;
-    setExporting(true);
-    setExportStatus("");
-    setExportError("");
-    try {
-      const { buffer: stl } = await runScad<CadRenderResult>({ ...request, mode: "export" }, controller.signal);
-      if (controller.signal.aborted) return;
-      if (stl.byteLength <= 84) throw new Error("The CAD engine returned an empty STL.");
-      downloadBlob(new Blob([stl], { type: "model/stl" }), `${model.id}.stl`);
-      setExportStatus("STL exported");
-    } catch (error) {
-      if (!controller.signal.aborted) {
-        setExportError(error instanceof Error ? error.message : "Could not export the STL.");
-      }
-    } finally {
-      if (requestControllerRef.current === controller) {
-        requestControllerRef.current = null;
-        setExporting(false);
-      }
-    }
   }
 
   return (
@@ -260,7 +240,7 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
               description="Custom compartments, scoops, and engraved labels."
               name="Labelled Bins"
               onSelect={() => {
-                requestControllerRef.current?.abort();
+                cadExport.cancel();
                 setLabelledBins(true);
               }}
               selected={labelledBins}
@@ -298,7 +278,7 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
           <Text c="dimmed" size="sm" mih="2lh" lineClamp={2} role="status">{status}</Text>
           <Group className="cad-preview-actions" gap="xs" wrap="wrap">
             {preview.error && <Button onClick={preview.retry} type="button" variant="default">Retry preview</Button>}
-            <Button className="primary-action" disabled={exporting} onClick={() => void exportStl()} type="button" variant="filled">
+            <Button className="primary-action" disabled={exporting} onClick={() => void cadExport.exportFile("export")} type="button" variant="filled">
               <Download aria-hidden="true" size={17} />Export STL
             </Button>
           </Group>

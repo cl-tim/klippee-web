@@ -321,7 +321,6 @@ export function KlipperEditor({
   onCreateVariable,
   onChange,
   onUpdateVariable,
-  scrollToLine,
   value,
   variableDefinitions,
   variableValues,
@@ -332,7 +331,6 @@ export function KlipperEditor({
   onChange: (value: string) => void;
   onUpdateVariable: (name: string, value: string) => void;
   /** Token + line number. Any change in this object triggers a scroll. */
-  scrollToLine?: { token: number; line: number };
   value: string;
   variableDefinitions: PackageVariable[];
   variableValues: VariableValues;
@@ -429,20 +427,6 @@ export function KlipperEditor({
       effects: lintCompartment.reconfigure(diagnosticsFor(filePath, findings)),
     });
   }, [filePath, findings, lintCompartment]);
-
-  useEffect(() => {
-    if (!scrollToLine) return;
-    const view = viewRef.current;
-    if (!view) return;
-    const totalLines = view.state.doc.lines;
-    const targetLine = Math.max(1, Math.min(totalLines, scrollToLine.line));
-    const lineInfo = view.state.doc.line(targetLine);
-    view.dispatch({
-      selection: { anchor: lineInfo.from, head: lineInfo.to },
-      effects: EditorView.scrollIntoView(lineInfo.from, { y: "center" }),
-    });
-    view.focus();
-  }, [scrollToLine]);
 
   return <>
     <span className="sr-only" id={keyboardHelpId}>Tab moves between controls. Use Control or Command with the square bracket keys to indent or unindent.</span>

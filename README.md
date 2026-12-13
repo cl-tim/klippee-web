@@ -39,8 +39,7 @@ provide UI components. CodeMirror powers the source editors.
 Three.js displays the CAD previews. OpenSCAD with Manifold generates models
 from Gridfinity Rebuilt, openGrid, Underware, and Monokini sources. Klippee’s
 Labelled Bins and CAD reconstruction use build123d and CadQuery OCP bindings
-to Open CASCADE Technology in Pyodide. Replicad is used by a separate local
-prototype.
+to Open CASCADE Technology in Pyodide.
 
 Klippee’s own code is licensed under [GPL-2.0-or-later](LICENSE). See the
 [third-party library reference](docs/reference/third-party.md) for each

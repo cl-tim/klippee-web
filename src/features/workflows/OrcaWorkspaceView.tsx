@@ -112,8 +112,6 @@ function OrcaWorkspace() {
     finally { setDeleting(false); }
   }
 
-  const printerId = null;
-
   // Parse once per asset-list change; profiles are shared across the account.
   const parsedAssets = useMemo(
     () => companionAssets.map((asset) => ({ asset, preset: parseOrcaPreset(asset.content) })),
@@ -145,18 +143,17 @@ function OrcaWorkspace() {
     .filter((section) => section.fields.length > 0);
   const matchCount = matchedSections.reduce((total, section) => total + section.fields.length, 0);
 
-  // Include formerly printer-associated files without reassigning ownership.
-  const scopedAssets = parsedAssets.filter(
+  // Include legacy printer-associated assets in the account-wide library.
+  const presetAssets = parsedAssets.filter(
     ({ preset }) => preset !== null,
   );
-  const printerAssets = parsedAssets.map(({ asset }) => asset);
   const otherAssets = parsedAssets.filter(({ preset }) => preset === null).map(({ asset }) => asset);
   const grouped = GROUPS.map((group) => ({
     ...group,
-    items: scopedAssets.filter(({ preset }) => preset?.type === group.type).map(({ asset }) => asset),
+    items: presetAssets.filter(({ preset }) => preset?.type === group.type).map(({ asset }) => asset),
   }));
   const linkedIds = new Set(linkedCompanionAssets.map((asset) => asset.id));
-  const selectedAsset = printerAssets.find((asset) => asset.id === selectedCompanionAssetId) ?? null;
+  const selectedAsset = companionAssets.find((asset) => asset.id === selectedCompanionAssetId) ?? null;
 
   async function handleFiles(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
@@ -176,7 +173,7 @@ function OrcaWorkspace() {
         : readOrcaPresetFile(file.name, await file.text());
       errors.push(...result.errors);
       for (const entry of result.entries) {
-        inputs.push({ kind: entry.preset.type, title: presetDisplayName(entry.preset), content: entry.raw, printerId });
+        inputs.push({ kind: entry.preset.type, title: presetDisplayName(entry.preset), content: entry.raw });
       }
     }
     setImportErrors(errors);
@@ -185,7 +182,7 @@ function OrcaWorkspace() {
   }
 
   function startNew(type: OrcaPresetType) {
-    startNewCompanionAsset(type, printerId);
+    startNewCompanionAsset(type);
     updateCompanionAssetDraft("content", starterPreset(type));
     setSearch("");
   }
@@ -265,7 +262,7 @@ function OrcaWorkspace() {
           </ul>
         ) : null}
 
-        {printerAssets.length === 0 ? (
+        {companionAssets.length === 0 ? (
           <p className="profile-list-empty">No editable presets yet. Import a preset or bundle to use this editor. Your saved setups are in the saved setups view.</p>
         ) : (
           grouped.map((group) => (

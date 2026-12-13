@@ -1,6 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
 import { cloudFetch } from "../cloudFetch";
-import { loadPackageWithFiles } from "../packageDetails";
 import { parsePublishPackageResponse } from "../responseGuards";
 import {
   buildPrivatePackage,
@@ -9,27 +8,20 @@ import {
 import { inferSelectedVariableType } from "../../editorVariables";
 import { scanConfigFiles } from "../../safety";
 import type { ConfigFile, ConfigPackage, EditorValueSelection } from "../../types";
-import type { AuthUser, PackageDraft, PrinterPublicationCandidate, PrinterRecord, Tab } from "../types";
+import type { AuthUser, PackageDraft, PrinterPublicationCandidate, PrinterRecord } from "../types";
 
 type PackageActionsOptions = {
   authUser: AuthUser | null;
-  packageDraft: PackageDraft;
-  packageVariables: ConfigPackage["variables"];
   pendingWorkspaceFiles: ConfigFile[];
   privatePackages: ConfigPackage[];
   repositoryId: string | null;
-  safetyBlocked: boolean;
-  selectedPackage: ConfigPackage | null;
   selectedPrinter: PrinterRecord | null;
-  setActiveTab: (tab: Tab) => void;
-  setBindStatus: (status: string) => void;
   setBuildStatus: (status: string) => void;
   setCatalogStatus: (status: string) => void;
   setPackageDraft: Dispatch<SetStateAction<PackageDraft>>;
   setPrivatePackageStatus: (status: string) => void;
   setPrivatePackages: Dispatch<SetStateAction<ConfigPackage[]>>;
   setPublishStatus: (status: string) => void;
-  setSelectedFilePath: (path: string) => void;
   setSelectedPackageId: Dispatch<SetStateAction<string>>;
   updatePrinterRecord: (id: string, update: (record: PrinterRecord) => PrinterRecord) => void;
   upsertPublicPackage: (pkg: ConfigPackage) => void;
@@ -39,23 +31,16 @@ type PackageActionsOptions = {
 
 export function usePackageActions({
   authUser,
-  packageDraft,
-  packageVariables,
   pendingWorkspaceFiles,
   privatePackages,
   repositoryId,
-  safetyBlocked,
-  selectedPackage,
   selectedPrinter,
-  setActiveTab,
-  setBindStatus,
   setBuildStatus,
   setCatalogStatus,
   setPackageDraft,
   setPrivatePackageStatus,
   setPrivatePackages,
   setPublishStatus,
-  setSelectedFilePath,
   setSelectedPackageId,
   updatePrinterRecord,
   upsertPublicPackage,
@@ -90,10 +75,6 @@ export function usePackageActions({
     return true;
   }
 
-  function updatePackageDraft(field: keyof PackageDraft, value: string) {
-    setPackageDraft((current) => ({ ...current, [field]: value }));
-  }
-
   async function savePrivatePackageToCloud(pkg: ConfigPackage) {
     if (!authUser) {
       setPrivatePackageStatus("Saved locally; sign in to sync");
@@ -112,27 +93,6 @@ export function usePackageActions({
       },
     });
     return result.ok;
-  }
-
-  async function publishSelectedPackage(acknowledgeSafetyWarnings = false): Promise<string | null> {
-    if (!selectedPackage) {
-      setPublishStatus("Build or select a private package first");
-      return null;
-    }
-    if (!authUser) {
-      setPublishStatus("Sign in before publishing");
-      return null;
-    }
-    if (!privatePackages.some((pkg) => pkg.id === selectedPackage.id)) {
-      setPublishStatus("Only your private packages can be published");
-      return null;
-    }
-    const pkg = await loadPackageWithFiles(selectedPackage, "private");
-    if (!pkg) {
-      setPublishStatus("Could not load package files for review");
-      return null;
-    }
-    return publishOwnedPackage(pkg, acknowledgeSafetyWarnings);
   }
 
   async function publishOwnedPackage(
@@ -257,7 +217,7 @@ export function usePackageActions({
       printer: draft.printer || selectedPrinter.name,
       tags: draft.tags.split(",").map((item) => item.trim()).filter(Boolean),
       title: draft.title,
-      variables: variablesFromFiles(candidate.files, []),
+      variables: variablesFromFiles(candidate.files),
     });
 
     setPrivatePackages((current) => [
@@ -285,89 +245,16 @@ export function usePackageActions({
     );
   }
 
-  function bindSelectedPackageToPrinter() {
-    if (!selectedPrinter) {
-      setBindStatus("Select a printer first");
-      return;
-    }
-    if (!selectedPackage) {
-      setBindStatus("Select or build a package first");
-      return;
-    }
-
-    updatePrinterRecord(selectedPrinter.id, (candidate) => ({
-      ...candidate,
-      packageIds: Array.from(new Set([selectedPackage.id, ...candidate.packageIds])),
-      updatedAt: new Date().toISOString(),
-    }));
-    setBindStatus(`Bound ${selectedPackage.title} to ${selectedPrinter.name}`);
-  }
-
-  function unbindPackageFromPrinter(packageId: string) {
-    if (!selectedPrinter) {
-      setBindStatus("Select a printer first");
-      return;
-    }
-    updatePrinterRecord(selectedPrinter.id, (candidate) => ({
-      ...candidate,
-      packageIds: candidate.packageIds.filter((id) => id !== packageId),
-      updatedAt: new Date().toISOString(),
-    }));
-    setBindStatus("Package unbound from printer");
-  }
-
   function forgetDeletedPrivatePackage(packageId: string) {
     setPrivatePackages(current => current.filter(pkg => pkg.id !== packageId));
     setSelectedPackageId(current => current === packageId ? "" : current);
     setPrivatePackageStatus("Private package deleted from Klippee; published copies remain available");
   }
 
-  function buildPackageFromWorkspace() {
-    if (safetyBlocked) {
-      setBuildStatus("Resolve blocking safety findings first");
-      return;
-    }
-
-    const id = `private-${Date.now().toString(36)}`;
-    const pkg = buildPrivatePackage({
-      description: packageDraft.description,
-      files: pendingWorkspaceFiles,
-      hardware: packageDraft.hardware.split(",").map((item) => item.trim()).filter(Boolean),
-      id,
-      printer: packageDraft.printer,
-      tags: packageDraft.tags.split(",").map((item) => item.trim()).filter(Boolean),
-      title: packageDraft.title,
-      variables: packageVariables,
-    });
-
-    setPrivatePackages((current) => [
-      pkg,
-      ...current.filter((candidate) => candidate.id !== pkg.id),
-    ]);
-    if (selectedPrinter) {
-      updatePrinterRecord(selectedPrinter.id, (candidate) => ({
-        ...candidate,
-        packageIds: Array.from(new Set([pkg.id, ...candidate.packageIds])),
-        updatedAt: new Date().toISOString(),
-      }));
-    }
-    setSelectedPackageId(pkg.id);
-    setSelectedFilePath(pkg.files[0]?.path ?? "printer.cfg");
-    setBuildStatus(`Built ${pkg.title}`);
-    void savePrivatePackageToCloud(pkg);
-    setActiveTab("Setup");
-  }
-
   return {
     forgetDeletedPrivatePackage,
-    bindSelectedPackageToPrinter,
-    buildPackageFromWorkspace,
     convertSelectionToVariable,
     publishWorkspacePackage,
-    publishSelectedPackage,
-    savePrivatePackageToCloud,
-    unbindPackageFromPrinter,
     updatePublicPackageListing,
-    updatePackageDraft,
   };
 }

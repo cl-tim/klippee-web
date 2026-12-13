@@ -27,7 +27,6 @@ export type RepositoryContextValue = {
   reviewWorkspaceConflict: () => Promise<void>;
   resolveWorkspaceConflict: (choices: Record<string, WorkspaceFileChoice>) => Promise<void>;
   closeWorkspaceConflictReview: () => void;
-  syncToken: string;
   syncTokens: SyncTokenRecord[];
   syncPullUrl: string;
   buildDesktopInstallCommand: (platform?: "windows" | "unix") => string;

@@ -17,7 +17,7 @@ export type JsonBody = Record<string, unknown>;
 
 // Shared, per-test mutable state so individual tests can flip the signed-in user
 // before rendering <App />.
-export const fetchState: { user: JsonBody | null } = { user: null };
+export const fetchState: { user: (JsonBody & { id?: string }) | null } = { user: null };
 
 export function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -97,7 +97,7 @@ export function workspaceTestPrinter(id = "workspace-printer") {
     name: "Workspace printer",
     packageIds: [],
     repositoryId: null,
-    source: "manual",
+    source: "manual" as const,
     updatedAt: "2026-07-24T00:00:00.000Z",
     variableValues: {},
   };

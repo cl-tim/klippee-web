@@ -5,14 +5,13 @@ import {
   normalizeWorkspacePath,
   sortConfigFiles,
 } from "../helpers";
-import type { PackageDraft, PendingConfigImport, PrinterRecord } from "../types";
+import type { PendingConfigImport, PrinterRecord } from "../types";
 import {
   inferRole,
   isImportableWorkspaceConfigPath,
   normalizeImportPath,
 } from "../../packageBuilder";
 import type { ConfigFile } from "../../types";
-import type { StarterConfig } from "../../starterConfigs";
 import {
   normalizeWorkspaceFolderPath,
   planWorkspaceMove,
@@ -24,7 +23,6 @@ type WorkspaceActionsOptions = {
   pendingWorkspaceFiles: ConfigFile[];
   selectedPrinter: PrinterRecord | null;
   setBuildStatus: (status: string) => void;
-  setPackageDraft: Dispatch<SetStateAction<PackageDraft>>;
   setPendingConfigImport: Dispatch<SetStateAction<PendingConfigImport | null>>;
   setWorkspaceContent: (content: string) => void;
   setWorkspaceDrafts: Dispatch<SetStateAction<Record<string, string>>>;
@@ -41,7 +39,6 @@ export function useWorkspaceActions({
   pendingWorkspaceFiles,
   selectedPrinter,
   setBuildStatus,
-  setPackageDraft,
   setPendingConfigImport,
   setWorkspaceContent,
   setWorkspaceDrafts,
@@ -312,19 +309,6 @@ export function useWorkspaceActions({
     setPendingConfigImport(null);
   }
 
-  function useStarterConfig(starter: StarterConfig) {
-    const files = starter.files.map((file) => ({ ...file }));
-    commitStructuralDraft(files, workspaceFilePath);
-    setPackageDraft((current) => ({
-      ...current,
-      description: starter.description,
-      hardware: starter.tags.filter((tag) => tag !== "starter").join(", "),
-      tags: Array.from(new Set(["private", ...starter.tags])).join(", "),
-      title: selectedPrinter ? `${selectedPrinter.name} ${starter.title}` : starter.title,
-    }));
-    setBuildStatus(`Started workspace from ${starter.title}`);
-  }
-
   return {
     cancelConfigImportReplacement,
     confirmConfigImportReplacement,
@@ -337,6 +321,5 @@ export function useWorkspaceActions({
     replaceWorkspaceDraftFiles,
     selectWorkspaceFile,
     updateWorkspaceContent,
-    useStarterConfig,
   };
 }

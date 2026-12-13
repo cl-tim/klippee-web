@@ -511,7 +511,6 @@ export function useRepositorySync({
     syncConflict,
     syncPullUrl,
     syncStatus,
-    syncToken,
     syncTokens,
   };
 }

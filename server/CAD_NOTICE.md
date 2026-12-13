@@ -42,13 +42,3 @@ assets from the versioned `/cad-runtime/v-<digest>/` directory.
 
 Source and part terms for the bundled CAD models are recorded in
 [project notices](../NOTICE.md). User-provided CAD retains its own terms.
-
-## Local Replicad prototype
-
-The [prototype](../src/features/cadEditors/replicadPrototype/README.md) uses
-the MIT-licensed Replicad and `replicad-opencascadejs` packages. Its underlying
-OCCT kernel carries the OCCT license and exception. The prototype build uses
-Apache-2.0-licensed Binaryen to translate its WebAssembly.
-[Replicad source](https://github.com/sgenoud/replicad),
-[OpenCascade.js wrapper source](https://github.com/sgenoud/replicad/tree/19fb8212e0bb12a07a7a49f96950f8903903d469/packages/replicad-opencascadejs),
-and [Binaryen source and license](https://github.com/WebAssembly/binaryen).

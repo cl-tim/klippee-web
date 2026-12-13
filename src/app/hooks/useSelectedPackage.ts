@@ -1,21 +1,11 @@
 import { useMemo } from "react";
-import { packageZipUrl } from "../helpers";
-import { packageNeedsDetails } from "../packageDetails";
 import type { ConfigPackage } from "../../types";
-import {
-  declaredPackageVariableValues,
-  PackageRenderLimitError,
-  renderFiles,
-  validateVariables,
-  type VariableValues,
-} from "../../rendering";
 
 type SelectedPackageOptions = {
   packageCatalog: ConfigPackage[];
   privatePackages: ConfigPackage[];
   registryQuery: string;
   registryTag: string;
-  selectedFilePath: string;
   selectedPackageId: string;
 };
 
@@ -24,18 +14,13 @@ export function useSelectedPackage({
   privatePackages,
   registryQuery,
   registryTag,
-  selectedFilePath,
   selectedPackageId,
-}: SelectedPackageOptions, values: VariableValues) {
+}: SelectedPackageOptions) {
   const fullPackageCatalog = useMemo(
     () => [...privatePackages, ...packageCatalog.filter((pkg) => !privatePackages.some((local) => local.id === pkg.id))],
     [packageCatalog, privatePackages],
   );
   const selectedPackage = fullPackageCatalog.find((pkg) => pkg.id === selectedPackageId) ?? fullPackageCatalog[0] ?? null;
-  const registryTags = useMemo(
-    () => Array.from(new Set(fullPackageCatalog.flatMap((pkg) => pkg.tags))).sort(),
-    [fullPackageCatalog],
-  );
   const filteredPackages = useMemo(() => {
     const query = registryQuery.trim().toLowerCase();
     return fullPackageCatalog.filter((pkg) => {
@@ -49,56 +34,9 @@ export function useSelectedPackage({
       return matchesQuery && matchesTag;
     });
   }, [fullPackageCatalog, registryQuery, registryTag]);
-  const selectedFile = selectedPackage?.files.find((file) => file.path === selectedFilePath) ?? selectedPackage?.files[0] ?? null;
-  const packageValues = useMemo(
-    () => (selectedPackage ? declaredPackageVariableValues(selectedPackage, values) : {}),
-    [selectedPackage, values],
-  );
-  const variableErrors = useMemo(
-    () => (selectedPackage ? validateVariables(selectedPackage, packageValues) : {}),
-    [packageValues, selectedPackage],
-  );
-  const renderedPackage = useMemo(() => {
-    if (!selectedPackage) {
-      return { files: [], limitExceeded: false };
-    }
-    try {
-      return { files: renderFiles(selectedPackage.files, packageValues), limitExceeded: false };
-    } catch (error) {
-      if (error instanceof PackageRenderLimitError) {
-        // Source files are already bounded by package validation. Show those
-        // without substitution and block download rather than crashing React.
-        return { files: selectedPackage.files, limitExceeded: true };
-      }
-      throw error;
-    }
-  }, [packageValues, selectedPackage]);
-  const renderedFiles = renderedPackage.files;
-  const renderedFile = selectedFile ? renderedFiles.find((file) => file.path === selectedFile.path) ?? renderedFiles[0] ?? null : null;
-  const missingVariables = useMemo(
-    () => selectedPackage?.variables.filter((variable) => (
-      variable.required
-      && (
-        !Object.prototype.hasOwnProperty.call(packageValues, variable.name)
-        || !packageValues[variable.name]
-      )
-    )) ?? [],
-    [packageValues, selectedPackage],
-  );
-  const browserZipAvailable = Boolean(selectedPackage && !packageNeedsDetails(selectedPackage) && !renderedPackage.limitExceeded);
-  const packageDownloadUrl = packageZipUrl(selectedPackage, packageValues);
-
   return {
-    browserZipAvailable,
     filteredPackages,
     fullPackageCatalog,
-    missingVariables,
-    packageDownloadUrl,
-    registryTags,
-    renderLimitExceeded: renderedPackage.limitExceeded,
-    renderedFile,
-    selectedFile,
     selectedPackage,
-    variableErrors,
   };
 }

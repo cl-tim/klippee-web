@@ -9,7 +9,6 @@ export type AppShellContextValue = {
   authChecked: boolean;
   authStatus: string;
   authUser: AuthUser | null;
-  cloudStatus: string;
   loginOpen: boolean;
   setLoginOpen: (open: boolean) => void;
   logout: () => Promise<void>;

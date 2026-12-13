@@ -130,7 +130,7 @@ export function RegistryPublisherModal({
     [publicationCandidate],
   );
   const publicationVariables = useMemo(
-    () => variablesFromFiles(publicationCandidate?.files ?? [], []),
+    () => variablesFromFiles(publicationCandidate?.files ?? []),
     [publicationCandidate],
   );
   const workspacePublishWarnings = workspacePublishFindings.filter(

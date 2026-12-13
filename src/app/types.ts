@@ -122,16 +122,13 @@ export type CompanionAssetDraft = {
   content: string;
   description: string;
   kind: CompanionAsset["kind"];
-  printerId?: string | null;
   tags: string;
   title: string;
-  structured?: Record<string, string>;
 };
 
 /** A preset parsed from an imported file, ready to become a companion asset. */
 export type CompanionAssetImport = {
   kind: CompanionAsset["kind"];
-  printerId?: string | null;
   title: string;
   content: string;
   tags?: string[];

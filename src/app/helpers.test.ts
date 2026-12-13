@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ConfigPackage, HistoryVersion } from "../types";
+import type { HistoryVersion } from "../types";
 import {
-  packageZipUrl,
   powershellQuote,
   reconcileCloudPrinters,
   shellCommandQuote,
@@ -35,7 +34,7 @@ const history: HistoryVersion[] = [
     id: 1,
     message: "Saved config",
     previousId: null,
-    source: "manual",
+    source: "web-editor",
   },
 ];
 
@@ -124,30 +123,5 @@ describe("installer command quoting", () => {
   it("quotes apostrophes for POSIX shells and PowerShell", () => {
     expect(shellCommandQuote("Cora's printer")).toBe("'Cora'\\''s printer'");
     expect(powershellQuote("Cora's printer")).toBe("'Cora''s printer'");
-  });
-});
-
-describe("package download URLs", () => {
-  it("does not read declared prototype-name variables through inheritance", () => {
-    const pkg = {
-      files: [],
-      id: "prototype-variable-package",
-      name: "prototype-variable-package",
-      variables: [{ name: "constructor", required: true, secret: false, type: "string" }],
-    } as ConfigPackage;
-
-    expect(new URL(packageZipUrl(pkg, {})).searchParams.has("constructor")).toBe(false);
-  });
-
-  it("keeps explicit secret-type values out of GET query strings", () => {
-    const pkg = {
-      files: [],
-      id: "secret-type-package",
-      name: "secret-type-package",
-      variables: [{ name: "api_token", required: true, secret: false, type: "secret" }],
-    } as ConfigPackage;
-
-    expect(new URL(packageZipUrl(pkg, { api_token: "never-in-a-url" })).searchParams.has("api_token"))
-      .toBe(false);
   });
 });

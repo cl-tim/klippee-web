@@ -9,20 +9,17 @@ export type CompanionAssetContextValue = {
   editingCompanionAssetId: string | null;
   selectedCompanionAssetId: string;
   linkedCompanionAssets: CompanionAsset[];
-  assignCompanionAssetsToPrinter: (printerId: string, ids: string[]) => Promise<void>;
   deleteCompanionAsset: (id: string) => Promise<boolean>;
   importCompanionAssets: (inputs: CompanionAssetImport[]) => Promise<void>;
   loadCompanionAssetForEdit: (id: string) => void;
-  startNewCompanionAsset: (kind: CompanionAsset["kind"], printerId?: string | null) => void;
+  startNewCompanionAsset: (kind: CompanionAsset["kind"]) => void;
   updateCompanionAssetDraft: (
     field: keyof CompanionAssetDraft,
     value: string,
   ) => void;
-  updateCompanionAssetStructured: (field: string, value: string) => void;
   linkSelectedCompanionAssetToPackage: () => void;
   publishSelectedCompanionAsset: () => Promise<void>;
   saveCompanionAsset: () => Promise<void>;
-  setSelectedCompanionAssetId: (id: string) => void;
 };
 
 export const CompanionAssetContext = createContext<CompanionAssetContextValue | null>(null);

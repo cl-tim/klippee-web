@@ -1,8 +1,5 @@
 import { useMemo } from "react";
-import {
-  extractIncludes,
-  variablesFromFiles,
-} from "../../packageBuilder";
+import { variablesFromFiles } from "../../packageBuilder";
 import { hasBlockingSafetyFindings, scanConfigFiles } from "../../safety";
 import type { ConfigFile, HistoryVersion } from "../../types";
 
@@ -46,15 +43,13 @@ export function useWorkspaceAnalysis({
   );
   const safetyFindings = useMemo(() => scanConfigFiles(pendingWorkspaceFiles), [pendingWorkspaceFiles]);
   const safetyBlocked = hasBlockingSafetyFindings(safetyFindings);
-  const missingIncludePaths = useMemo(() => extractIncludes(pendingWorkspaceFiles), [pendingWorkspaceFiles]);
   const packageVariables = useMemo(
-    () => variablesFromFiles(pendingWorkspaceFiles, []),
+    () => variablesFromFiles(pendingWorkspaceFiles),
     [pendingWorkspaceFiles],
   );
   return {
     currentWorkspaceContent,
     currentWorkspaceFile,
-    missingIncludePaths,
     packageVariables,
     pendingWorkspaceFiles,
     safetyBlocked,

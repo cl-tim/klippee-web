@@ -1,26 +1,25 @@
 import { describe, expect, it } from "vitest";
 import {
-  extractIncludes,
-  extractVariableCandidates,
+  variablesFromFiles,
+  workspaceIncludeExists,
   isImportableWorkspaceConfigPath,
   unsafeWorkspaceImportReason,
 } from "./packageBuilder";
 import type { ConfigFile } from "./types";
 
-describe("extractVariableCandidates", () => {
-  it("detects Beacon USB serial paths as device-path variables", () => {
+describe("variablesFromFiles", () => {
+  it("infers a device path from a serial placeholder", () => {
     const files: ConfigFile[] = [
       {
-        content: "[mcu]\nserial: /dev/serial/by-id/usb-Beacon_Beacon_RevH_123456-if00\n",
+        content: "[mcu]\nserial: ${KLIPPEE:mcu_serial}\n",
         path: "beacon.cfg",
         public: false,
         role: "calibration",
       },
     ];
 
-    expect(extractVariableCandidates(files)).toEqual([
+    expect(variablesFromFiles(files)).toEqual([
       expect.objectContaining({
-        example: "/dev/serial/by-id/usb-Beacon_Beacon_RevH_123456-if00",
         label: "Mcu Serial",
         name: "mcu_serial",
         type: "device-path",
@@ -50,45 +49,12 @@ describe("isImportableWorkspaceConfigPath", () => {
   });
 });
 
-describe("extractIncludes", () => {
+describe("workspaceIncludeExists", () => {
   it("resolves dot-prefixed, nested relative, and wildcard include paths", () => {
-    const files: ConfigFile[] = [
-      {
-        content: [
-          "[include ./KAMP/Adaptive_Meshing.cfg]",
-          "[include macros/*.cfg]",
-          "[include missing.cfg]",
-        ].join("\n"),
-        path: "printer.cfg",
-        public: false,
-        role: "entrypoint",
-      },
-      {
-        content: "[include inner.cfg]\n",
-        path: "sub/base.cfg",
-        public: false,
-        role: "include",
-      },
-      {
-        content: "",
-        path: "sub/inner.cfg",
-        public: false,
-        role: "include",
-      },
-      {
-        content: "",
-        path: "KAMP/Adaptive_Meshing.cfg",
-        public: false,
-        role: "calibration",
-      },
-      {
-        content: "",
-        path: "macros/start.cfg",
-        public: false,
-        role: "macro",
-      },
-    ];
-
-    expect(extractIncludes(files)).toEqual(["missing.cfg"]);
+    const paths = new Set(["sub/inner.cfg", "KAMP/Adaptive_Meshing.cfg", "macros/start.cfg"]);
+    expect(workspaceIncludeExists("printer.cfg", "./KAMP/Adaptive_Meshing.cfg", paths)).toBe(true);
+    expect(workspaceIncludeExists("printer.cfg", "macros/*.cfg", paths)).toBe(true);
+    expect(workspaceIncludeExists("sub/base.cfg", "inner.cfg", paths)).toBe(true);
+    expect(workspaceIncludeExists("printer.cfg", "missing.cfg", paths)).toBe(false);
   });
 });

@@ -1,21 +1,6 @@
 import type { ConfigFile, ConfigPackage, PackageVariable, VariableType } from "./types";
 
-export type VariableCandidate = {
-  example: string;
-  label: string;
-  name: string;
-  occurrences: number;
-  type: VariableType;
-};
-
-const includePattern = /^\s*\[include\s+([^\]\s#]+)\s*\]/gim;
-const devicePathPattern = /\/dev\/(?:serial\/by-id\/)?[^\s#]+/g;
-const ipPattern = /\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g;
-const hostnamePattern = /\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+\b/gi;
-const secretPattern = /\b(password|passwd|token|secret|api[_-]?key|bearer)\b\s*[:=]\s*["']?([^"'\s#]{8,})/gi;
 const placeholderPattern = /\$\{KLIPPEE:([a-z][a-z0-9_]*)\}/g;
-const sectionPattern = /^\s*\[([^\]]+)\]/;
-const optionPattern = /^\s*([a-z][a-z0-9_-]*)\s*[:=]/i;
 const importedConfigExtensionPattern = /\.cfg$/i;
 const unsafeImportExtensionPattern = /\.(7z|bak|backup|bkp|conf|db|env|gz|ini|json|key|log|mksini|old|orig|pem|rar|secrets|sqlite|swp|tar|tmp|zip)$/i;
 const unsafeImportBasenames = new Set([
@@ -111,62 +96,6 @@ function readableLabel(value: string) {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function candidateName(type: VariableType, value: string, index: number) {
-  if (type === "device-path") {
-    const suffix = value.split(/[/_-]/).filter(Boolean).slice(-3).join("_");
-    return slugify(`${suffix || "device"}_path`);
-  }
-
-  if (type === "ip-address") {
-    return `network_address_${index + 1}`;
-  }
-
-  if (type === "hostname") {
-    return slugify(`${value.split(".")[0] || `value_${index + 1}`}_hostname`);
-  }
-
-  if (type === "secret") {
-    return `secret_${index + 1}`;
-  }
-
-  return `value_${index + 1}`;
-}
-
-function addCandidate(
-  candidates: Map<string, VariableCandidate>,
-  value: string,
-  type: VariableType,
-  index: number,
-  contextName = "",
-) {
-  const example = value.trim();
-  if (!example || example.includes("${KLIPPEE:")) {
-    return;
-  }
-
-  const existing = candidates.get(example);
-  if (existing) {
-    existing.occurrences += 1;
-    return;
-  }
-
-  const baseName = slugify(contextName) || candidateName(type, example, index);
-  const existingNames = new Set(Array.from(candidates.values()).map((candidate) => candidate.name));
-  let name = baseName;
-  let suffix = 2;
-  while (existingNames.has(name)) {
-    name = `${baseName}_${suffix}`;
-    suffix += 1;
-  }
-  candidates.set(example, {
-    example,
-    label: readableLabel(name),
-    name,
-    occurrences: 1,
-    type,
-  });
-}
-
 export function inferRole(path: string) {
   const name = path.toLowerCase();
   if (name.endsWith("printer.cfg")) {
@@ -213,64 +142,7 @@ export function isImportableWorkspaceConfigPath(path: string) {
   return unsafeWorkspaceImportReason(path) === null;
 }
 
-export function extractIncludes(files: ConfigFile[]) {
-  const filePaths = new Set(files.map((file) => file.path.replace(/\\/g, "/")));
-  return Array.from(
-    new Set(
-      files.flatMap((file) =>
-        Array.from(file.content.matchAll(includePattern))
-          .map((match) => match[1])
-          .filter((path) => !workspaceIncludeExists(file.path, path, filePaths)),
-      ),
-    ),
-  ).sort();
-}
-
-export function extractVariableCandidates(files: ConfigFile[]) {
-  const candidates = new Map<string, VariableCandidate>();
-  let index = 0;
-
-  for (const file of files) {
-    let section = "";
-    for (const line of file.content.split(/\r?\n/)) {
-      const sectionMatch = line.match(sectionPattern);
-      if (sectionMatch) {
-        section = slugify(sectionMatch[1]);
-      }
-      const option = slugify(line.match(optionPattern)?.[1] ?? "");
-      const contextName = [section, option].filter(Boolean).join("_");
-
-      for (const match of line.matchAll(devicePathPattern)) {
-        addCandidate(candidates, match[0], "device-path", index++, contextName);
-      }
-      for (const match of line.matchAll(ipPattern)) {
-        addCandidate(candidates, match[0], "ip-address", index++, contextName);
-      }
-      for (const match of line.matchAll(hostnamePattern)) {
-        if (!match[0].startsWith("KLIPPEE") && !/^\d+(?:\.\d+){3}$/.test(match[0])) {
-          addCandidate(candidates, match[0], "hostname", index++, contextName);
-        }
-      }
-      for (const match of line.matchAll(secretPattern)) {
-        addCandidate(candidates, match[2], "secret", index++, [section, slugify(match[1])].filter(Boolean).join("_"));
-      }
-    }
-  }
-
-  return Array.from(candidates.values()).sort((a, b) => b.occurrences - a.occurrences);
-}
-
-export function applyVariableCandidate(files: ConfigFile[], candidate: VariableCandidate) {
-  const escaped = candidate.example.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const replacement = `\${KLIPPEE:${candidate.name}}`;
-  return files.map((file) => ({
-    ...file,
-    content: file.content.replace(new RegExp(escaped, "g"), replacement),
-  }));
-}
-
-export function variablesFromFiles(files: ConfigFile[], candidates: VariableCandidate[]) {
-  const candidateByName = new Map(candidates.map((candidate) => [candidate.name, candidate]));
+export function variablesFromFiles(files: ConfigFile[]) {
   const names = new Set<string>();
   for (const file of files) {
     for (const match of file.content.matchAll(placeholderPattern)) {
@@ -281,8 +153,7 @@ export function variablesFromFiles(files: ConfigFile[], candidates: VariableCand
   return Array.from(names)
     .sort()
     .map<PackageVariable>((name) => {
-      const candidate = candidateByName.get(name);
-      const inferredType: VariableType = name.startsWith("secret_") || /_(?:password|passwd|token|secret|api_key|bearer)$/.test(name)
+      const type: VariableType = name.startsWith("secret_") || /_(?:password|passwd|token|secret|api_key|bearer)$/.test(name)
         ? "secret"
         : name.endsWith("_path") || name.endsWith("_serial")
         ? "device-path"
@@ -293,11 +164,9 @@ export function variablesFromFiles(files: ConfigFile[], candidates: VariableCand
         : name.endsWith("_host")
         ? "hostname"
         : "string";
-      const type = candidate?.type ?? inferredType;
       return {
-        description: candidate ? `Printer-specific value detected from ${candidate.example}.` : `Value for ${name}.`,
-        example: candidate?.example,
-        label: candidate?.label ?? readableLabel(name),
+        description: `Value for ${name}.`,
+        label: readableLabel(name),
         name,
         required: true,
         secret: type === "secret",

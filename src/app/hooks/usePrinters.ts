@@ -87,11 +87,8 @@ export function usePrinters({
   // saveStored pairing disappears from the flows below.
   const [selectedPrinterId, setSelectedPrinterId] = usePersistedState("selectedPrinterId", initialSelectedPrinterId);
   const [values, setValues] = usePersistedState<VariableValues>("values", initialValues);
-  const [creatingPrinter, setCreatingPrinter] = useState(() => !initialSelectedPrinterId);
   const [printerPickerOpen, setPrinterPickerOpen] = useState(false);
   const [pendingDeletePrinterId, setPendingDeletePrinterId] = useState("");
-  const [printerDetailsEditorId, setPrinterDetailsEditorId] = useState("");
-  const [printerDetailsDraft, setPrinterDetailsDraft] = useState({ description: "", name: "" });
   const [switchingPrinterId, setSwitchingPrinterId] = useState("");
   // Data, not copy: gates the silent tab-switch retry so printerStatus stays
   // purely presentational.
@@ -443,7 +440,6 @@ export function usePrinters({
     setSwitchingPrinterId(id);
     setPrinterStatus(`Loading ${nextPrinter.name} configs`);
     setRepoStatus("Switching printer workspace");
-    setCreatingPrinter(false);
     activatePrinter(nextPrinter);
     updatePrinterState((current) => ({
       ...current,
@@ -526,7 +522,6 @@ export function usePrinters({
     setSynchronizedPrinters([record, ...preservedCurrent]);
     void savePrinterToCloud(record);
     activatePrinter(record);
-    setCreatingPrinter(false);
     setPrinterPickerOpen(false);
     setPendingDeletePrinterId("");
     updatePrinterState((current) => ({
@@ -555,19 +550,6 @@ export function usePrinters({
     }
     setPrinterStatus(`Created ${record.name}`);
     setRepoStatus("Create a repo for this printer");
-  }
-
-  function openPrinterDetailsEditor(id: string) {
-    const record = printers.find((candidate) => candidate.id === id);
-    if (!record) {
-      return;
-    }
-    setPrinterDetailsEditorId(record.id);
-    setPrinterDetailsDraft({ description: record.description, name: record.name });
-  }
-
-  function closePrinterDetailsEditor() {
-    setPrinterDetailsEditorId("");
   }
 
   async function updatePrinterDetails(id: string, details: { description: string; name: string }) {
@@ -612,20 +594,6 @@ export function usePrinters({
     return true;
   }
 
-  function savePrinterDetails() {
-    const record = printers.find((candidate) => candidate.id === printerDetailsEditorId);
-    if (!record) {
-      closePrinterDetailsEditor();
-      return;
-    }
-    if (!printerDetailsDraft.name.trim()) {
-      setPrinterStatus("Printer name is required");
-      return;
-    }
-    updatePrinterDetails(record.id, printerDetailsDraft);
-    closePrinterDetailsEditor();
-  }
-
   function requestDeletePrinter(id: string) {
     const nextPrinter = printers.find((candidate) => candidate.id === id);
     if (!nextPrinter) {
@@ -649,7 +617,6 @@ export function usePrinters({
     if (selectedPrinterIdRef.current === id) {
       const nextPrinter = remainingPrinters[0] ?? null;
       activatePrinter(nextPrinter);
-      setCreatingPrinter(!nextPrinter);
       updatePrinterState((current) => ({
         ...current,
         appliedVersionId: nextPrinter?.appliedVersionId ?? 0,
@@ -675,27 +642,20 @@ export function usePrinters({
     addPrinterDraft,
     adoptSelectedPrinterId,
     cancelDeletePrinter,
-    closePrinterDetailsEditor,
     confirmDeletePrinter,
-    creatingPrinter,
     loadPrintersFromCloud,
-    openPrinterDetailsEditor,
     pendingDeletePrinterId,
     printerCloudQueue,
-    printerDetailsDraft,
-    printerDetailsEditorId,
     printerLoadFailed,
     printerPickerOpen,
     printerStatus,
     printers,
     printersRef,
     requestDeletePrinter,
-    savePrinterDetails,
     selectPrinter,
     selectedPrinter,
     selectedPrinterId,
     selectedPrinterIdRef,
-    setPrinterDetailsDraft,
     setPrinterPickerOpen,
     setSynchronizedPrinters,
     startPrinterDraftFromCatalog,

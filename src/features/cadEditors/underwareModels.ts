@@ -25,7 +25,6 @@ export type ModelDefinition = {
   webUnsupported?: string;
   family?: "Underware 2.0" | "Monokini";
   variantKey?: string;
-  draftIsPrintable?: boolean;
 };
 
 const select = (key: string, label: string, group: string, defaultValue: string, options: string[], description?: string): ParameterField => ({
@@ -102,10 +101,9 @@ const monokiniFields = (channel: ParameterField[], extras: ParameterField[] = []
   number("Grid_Size", "Grid size", "Advanced", 28, 10, 50, 0.5, "Monokini defaults to the 28 mm openGrid pitch."),
 ];
 
-const monokiniModel = (definition: Omit<ModelDefinition, "family" | "draftIsPrintable">): ModelDefinition => ({
+const monokiniModel = (definition: Omit<ModelDefinition, "family">): ModelDefinition => ({
   ...definition,
   family: "Monokini",
-  draftIsPrintable: true,
 });
 
 export const MODELS: ModelDefinition[] = [
@@ -429,19 +427,12 @@ export const MODELS: ModelDefinition[] = [
   }),
 ];
 
-export const MODEL_BY_ID = Object.fromEntries(MODELS.map((model) => [model.id, model]));
-
 export function familyFor(model: ModelDefinition): "Underware 2.0" | "Monokini" {
   return model.family ?? "Underware 2.0";
 }
 
 export function variantKeyFor(model: ModelDefinition): string {
   return model.variantKey ?? model.id;
-}
-
-export function variantsFor(model: ModelDefinition): ModelDefinition[] {
-  const key = variantKeyFor(model);
-  return MODELS.filter((candidate) => variantKeyFor(candidate) === key);
 }
 
 const modelChoices = new Map<string, ModelDefinition>();
@@ -451,7 +442,3 @@ for (const model of MODELS) {
 }
 
 export const MODEL_CHOICES = [...modelChoices.values()];
-
-export function defaultsFor(model: ModelDefinition): Record<string, ParameterValue> {
-  return Object.fromEntries(model.fields.map((field) => [field.key, field.defaultValue]));
-}

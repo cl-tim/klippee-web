@@ -35,7 +35,6 @@ export function WorkspaceEditor({ onOpenPublisher }: { onOpenPublisher: () => vo
     importWorkspaceFiles,
     renameWorkspaceFile,
     pendingWorkspaceFiles,
-    editorJumpTarget,
   } = useWorkspaceContext();
   const { reviewWorkspaceConflict, workspaceConflictBusy, workspaceConflictStatus, syncConflict, syncPullUrl } = useRepositoryContext();
   const linkedToPrinter = Boolean(syncPullUrl);
@@ -194,7 +193,6 @@ export function WorkspaceEditor({ onOpenPublisher }: { onOpenPublisher: () => vo
           onChange={handleEditorChange}
           onCreateVariable={createVariable}
           onUpdateVariable={setVariableValue}
-          scrollToLine={editorJumpTarget ?? undefined}
           value={currentWorkspaceContent}
           variableDefinitions={packageVariables}
           variableValues={values}

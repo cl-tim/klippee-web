@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ConfigFile } from "../../types";
 import { AccountStorageProvider } from "../contexts/AccountStorageContext";
 import { useWorkspaceActions } from "./useWorkspaceActions";
+import { workspaceTestPrinter } from "../../test/appTestUtils";
 import { TestUiProvider } from "../../test/uiTestUtils";
 
 const file = (path: string, content: string): ConfigFile => ({
@@ -37,9 +38,8 @@ describe("workspace config imports", () => {
         file("printer.cfg", "staged printer edit"),
         file("macros.cfg", "staged macro edit"),
       ],
-      selectedPrinter: { id: "printer-A", name: "Printer A" },
+      selectedPrinter: workspaceTestPrinter("printer-A"),
       setBuildStatus: vi.fn(),
-      setPackageDraft: () => {},
       setPendingConfigImport: vi.fn(),
       setWorkspaceContent,
       setWorkspaceDrafts,
@@ -67,7 +67,7 @@ describe("workspace config imports", () => {
   it("clears removed path overrides so delete and recreate starts with fresh content", async () => {
     const setWorkspaceDraftFiles = vi.fn();
     const setWorkspaceDrafts = vi.fn();
-    const workspaceContext = { generation: 1, ownerPrinterId: null, selectedPrinterId: "printer-A" };
+    const workspaceContext = { generation: 1, ownerPrinterId: "", selectedPrinterId: "printer-A" };
     const wrapper = ({ children }: React.PropsWithChildren) => (
       <TestUiProvider><AccountStorageProvider userId={null}>{children}</AccountStorageProvider></TestUiProvider>
     );
@@ -76,9 +76,8 @@ describe("workspace config imports", () => {
       currentWorkspaceFile: activeFiles[0] ?? null,
       pendingConfigImport: null,
       pendingWorkspaceFiles: activeFiles,
-      selectedPrinter: { id: "printer-A", name: "Printer A" },
+      selectedPrinter: workspaceTestPrinter("printer-A"),
       setBuildStatus: vi.fn(),
-      setPackageDraft: () => {},
       setPendingConfigImport: vi.fn(),
       setWorkspaceContent: vi.fn(),
       setWorkspaceDrafts,
@@ -87,7 +86,7 @@ describe("workspace config imports", () => {
       workspaceDrafts: activeDrafts,
       workspaceFilePath: "macros.cfg",
       getWorkspaceContext: () => workspaceContext,
-    }), { initialProps: { activeFiles: [file("printer.cfg", "base"), file("macros.cfg", "old staged text")], activeDrafts: { "macros.cfg": "old staged text" } }, wrapper });
+    }), { initialProps: { activeFiles: [file("printer.cfg", "base"), file("macros.cfg", "old staged text")], activeDrafts: { "macros.cfg": "old staged text" } as Record<string, string> }, wrapper });
     await waitFor(() => expect(result.current).not.toBeNull());
 
     act(() => result.current.deleteWorkspaceFile("macros.cfg"));
@@ -126,9 +125,8 @@ describe("workspace config imports", () => {
         currentWorkspaceFile: activeFiles[0] ?? null,
         pendingConfigImport: null,
         pendingWorkspaceFiles: activeFiles,
-        selectedPrinter: { id: printerId, name: printerId },
+        selectedPrinter: workspaceTestPrinter(printerId),
         setBuildStatus,
-        setPackageDraft: () => {},
         setPendingConfigImport: pendingConfigImport,
         setWorkspaceContent: vi.fn(),
         setWorkspaceDrafts: vi.fn(),
@@ -183,9 +181,8 @@ describe("workspace config imports", () => {
       currentWorkspaceFile: file("printer.cfg", "B config"),
       pendingConfigImport,
       pendingWorkspaceFiles: [file("printer.cfg", "B config"), file("B-only.cfg", "B data")],
-      selectedPrinter: { id: "printer-B", name: "printer-B" },
+      selectedPrinter: workspaceTestPrinter("printer-B"),
       setBuildStatus,
-      setPackageDraft: () => {},
       setPendingConfigImport: vi.fn(),
       setWorkspaceContent: vi.fn(),
       setWorkspaceDrafts: vi.fn(),

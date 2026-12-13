@@ -9,7 +9,7 @@ import type { ConfigFile, PackageVariable } from "../src/types";
 export function variableSchemaFromFiles(files: ConfigFile[], existing: PackageVariable[] = []) {
   const existingByName = new Map(existing.map((variable) => [variable.name, variable]));
 
-  return variablesFromFiles(files, []).map((detected) => {
+  return variablesFromFiles(files).map((detected) => {
     const previous = existingByName.get(detected.name);
     if (!previous) {
       return detected;

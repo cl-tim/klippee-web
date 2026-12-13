@@ -20,9 +20,6 @@ for upstream sources and license terms.
 
 Labelled Bins use Klippee’s build123d implementation with foot and Full lip
 profiles based on [Lev Mishin’s Gridfinity add-in for Fusion](https://github.com/Le0Michine/FusionGridfinityGenerator).
-The [Replicad prototype](https://github.com/cl-tim/klippee-web/tree/main/src/features/cadEditors/replicadPrototype)
-runs through a separate local Vite entry point with Replicad,
-`replicad-opencascadejs`, and Binaryen.
 
 The bundled Gridfinity Rebuilt source includes its MIT license and Ryan A.
 Colyer’s `threads.scad` with its CC0 notice. The supplied openGrid generator’s

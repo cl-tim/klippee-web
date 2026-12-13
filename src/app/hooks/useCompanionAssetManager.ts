@@ -16,7 +16,7 @@ type UseCompanionAssetManagerOptions = {
 
 /** Owns the local companion-asset editor and its cloud coordination. */
 export function useCompanionAssetManager({ authUser, initialAssets, onDeleted }: UseCompanionAssetManagerOptions) {
-  const assets = useCompanionAssets(initialAssets, null);
+  const assets = useCompanionAssets(initialAssets);
   const [companionAssetStatus, setCompanionAssetStatus] = useState("Sign in to sync companion assets");
   const activeUserIdRef = useRef<string | null>(authUser?.id ?? null);
   const pendingWrites = useRef(new Map<string, number>());
@@ -142,17 +142,6 @@ export function useCompanionAssetManager({ authUser, initialAssets, onDeleted }:
     setStatusForUser(userId)(`Imported ${created.length} preset${created.length === 1 ? "" : "s"} (${saved} synced)`);
   }
 
-  async function assignCompanionAssetsToPrinter(printerId: string, ids: string[]) {
-    const updated = assets.assignCompanionAssetsToPrinter(printerId, ids);
-    const userId = authUser?.id;
-    if (!updated.length || !userId) return;
-    await syncAssets(updated, userId, asset => ({
-      pending: `Assigning ${asset.title}`,
-      fail: "Preset assignment failed",
-      error: "Preset assignment unavailable",
-    }));
-  }
-
   async function publishSelectedCompanionAsset() {
     const userId = authUser?.id;
     if (!userId) {
@@ -200,7 +189,6 @@ export function useCompanionAssetManager({ authUser, initialAssets, onDeleted }:
   return {
     ...assets,
     companionAssetStatus,
-    assignCompanionAssetsToPrinter,
     deleteCompanionAsset,
     importCompanionAssets,
     loadCompanionAssetsFromCloud,

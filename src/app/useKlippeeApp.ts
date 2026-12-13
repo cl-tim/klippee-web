@@ -9,7 +9,6 @@ import {
 } from "react";
 import { matchPath, useLocation, useNavigate } from "react-router";
 import { cloudFetch } from "./cloudFetch";
-import { loadPackageWithFiles } from "./packageDetails";
 import {
   parseAppStateResponse,
   parsePrivatePackagesResponse,
@@ -53,16 +52,7 @@ import { initialPrinter } from "../data";
 import { repositoryFilesRevision } from "../repositoryRevision";
 import { useWorkspaceState } from "./hooks/useWorkspaceState";
 import { useDraftSync } from "./hooks/useDraftSync";
-import {
-  createPackageZip,
-  declaredPackageVariableValues,
-  downloadBlob,
-  PackageRenderLimitError,
-  renderFiles,
-  unresolvedVariables,
-  validateVariables,
-  type VariableValues,
-} from "../rendering";
+import type { VariableValues } from "../rendering";
 import { useAccountStorage } from "./contexts/useAccountStorage";
 import type { ConfigFile, ConfigPackage, HistoryVersion, PrinterState } from "../types";
 
@@ -152,11 +142,8 @@ export function useKlippeeApp(authSession: AuthSession) {
   // Bumped each time a consumer (e.g. a lint finding) asks the editor to
   // jump to a specific line. The editor reacts to the token, not the line
   // value, so repeated jumps to the same line still scroll.
-  const [editorJumpTarget, setEditorJumpTarget] = useState<{ token: number; line: number } | null>(null);
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
-  const [downloadState, setDownloadState] = useState("Ready");
   const [publishStatus, setPublishStatus] = useState("");
-  const [bindStatus, setBindStatus] = useState("Select a printer and package");
   const [repositoryId, setRepositoryId] = usePersistedState<string | null>("repositoryId", null);
   const [repoStatus, setRepoStatus] = useState("Create a cloud repo when ready");
   const [privatePackages, setPrivatePackages] = usePersistedState<ConfigPackage[]>(
@@ -189,27 +176,20 @@ export function useKlippeeApp(authSession: AuthSession) {
     addPrinterDraft,
     adoptSelectedPrinterId,
     cancelDeletePrinter,
-    closePrinterDetailsEditor,
     confirmDeletePrinter,
-    creatingPrinter,
     loadPrintersFromCloud,
-    openPrinterDetailsEditor,
     pendingDeletePrinterId,
     printerCloudQueue,
-    printerDetailsDraft,
-    printerDetailsEditorId,
     printerLoadFailed,
     printerPickerOpen,
     printerStatus,
     printers,
     printersRef,
     requestDeletePrinter,
-    savePrinterDetails,
     selectPrinter,
     selectedPrinter,
     selectedPrinterId,
     selectedPrinterIdRef,
-    setPrinterDetailsDraft,
     setPrinterPickerOpen,
     setSynchronizedPrinters,
     startPrinterDraftFromCatalog,
@@ -267,31 +247,21 @@ export function useKlippeeApp(authSession: AuthSession) {
   });
 
   const {
-    browserZipAvailable,
     filteredPackages,
     fullPackageCatalog,
-    missingVariables,
-    packageDownloadUrl,
-    registryTags,
-    renderLimitExceeded,
-    renderedFile,
-    selectedFile,
     selectedPackage,
-    variableErrors,
   } = useSelectedPackage({
     packageCatalog,
     privatePackages,
     registryQuery,
     registryTag,
-    selectedFilePath,
     selectedPackageId,
-  }, values);
+  });
   const {
     companionAssetDraft,
     companionAssets,
     companionAssetStatus,
     editingCompanionAssetId,
-    assignCompanionAssetsToPrinter,
     deleteCompanionAsset,
     importCompanionAssets,
     loadCompanionAssetsFromCloud,
@@ -303,7 +273,6 @@ export function useKlippeeApp(authSession: AuthSession) {
     setSelectedCompanionAssetId,
     startNewCompanionAsset,
     updateCompanionAssetDraft,
-    updateCompanionAssetStructured,
   } = useCompanionAssetManager({
     authUser,
     initialAssets: startingCompanionAssets,
@@ -321,7 +290,6 @@ export function useKlippeeApp(authSession: AuthSession) {
   const {
     currentWorkspaceContent,
     currentWorkspaceFile,
-    missingIncludePaths,
     packageVariables,
     pendingWorkspaceFiles,
     safetyBlocked,
@@ -353,7 +321,6 @@ export function useKlippeeApp(authSession: AuthSession) {
     syncConflict,
     syncPullUrl,
     syncStatus,
-    syncToken,
     syncTokens,
   } = useRepositorySync({
     activeRepositoryId,
@@ -455,14 +422,12 @@ export function useKlippeeApp(authSession: AuthSession) {
     replaceWorkspaceDraftFiles,
     selectWorkspaceFile,
     updateWorkspaceContent,
-    useStarterConfig,
   } = useWorkspaceActions({
     currentWorkspaceFile,
     pendingConfigImport,
     pendingWorkspaceFiles,
     selectedPrinter,
     setBuildStatus,
-    setPackageDraft,
     setPendingConfigImport,
     setWorkspaceContent,
     setWorkspaceDrafts,
@@ -477,34 +442,22 @@ export function useKlippeeApp(authSession: AuthSession) {
     workspaceFilePath,
   });
   const {
-    bindSelectedPackageToPrinter,
-    buildPackageFromWorkspace,
     convertSelectionToVariable,
-    publishSelectedPackage,
     publishWorkspacePackage,
-    unbindPackageFromPrinter,
     forgetDeletedPrivatePackage,
     updatePublicPackageListing,
-    updatePackageDraft,
   } = usePackageActions({
     authUser,
-    packageDraft,
-    packageVariables,
     pendingWorkspaceFiles,
     privatePackages,
     repositoryId: activeRepositoryId,
-    safetyBlocked,
-    selectedPackage,
     selectedPrinter,
-    setActiveTab,
-    setBindStatus,
     setBuildStatus,
     setCatalogStatus,
     setPackageDraft,
     setPrivatePackageStatus,
     setPrivatePackages,
     setPublishStatus,
-    setSelectedFilePath,
     setSelectedPackageId,
     updatePrinterRecord,
     upsertPublicPackage,
@@ -895,22 +848,6 @@ export function useKlippeeApp(authSession: AuthSession) {
     });
   }
 
-  function jumpToLine(path: string, line: number) {
-    // Switch to the target file (if different) and bump the jump token so the
-    // editor scrolls + highlights.
-    if (path && path !== workspaceFilePath) {
-      const file = pendingWorkspaceFiles.find((candidate) => candidate.path === path);
-      if (file) {
-        selectWorkspaceFile(file);
-      }
-    }
-    setEditorJumpTarget((current) => ({ token: (current?.token ?? 0) + 1, line }));
-  }
-
-  function selectPreviewFile(path: string) {
-    setSelectedFilePath(path);
-  }
-
   function bindRepositoryToSelectedPrinter(nextRepositoryId: string | null) {
     handleRepositoryChange(nextRepositoryId);
     if (!selectedPrinter) {
@@ -937,83 +874,6 @@ export function useKlippeeApp(authSession: AuthSession) {
       workspaceBaseRevision: repositoryChanged ? undefined : candidate.workspaceBaseRevision,
       workspaceBaseFiles: repositoryChanged ? undefined : candidate.workspaceBaseFiles,
     }));
-  }
-
-  async function handleDownload() {
-    if (!selectedPackage) {
-      setDownloadState("Select or build a package first");
-      return;
-    }
-    if (renderLimitExceeded) {
-      setDownloadState("Rendered package is too large; shorten variable values");
-      return;
-    }
-
-    const errors = validateVariables(selectedPackage, values);
-    if (Object.keys(errors).length > 0) {
-      setDownloadState("Resolve required values first");
-      return;
-    }
-
-    const requestValues = declaredPackageVariableValues(selectedPackage, values);
-    setDownloadState("Building zip with API");
-    try {
-      const response = await fetch(`/api/packages/${selectedPackage.id}/download.zip`, {
-        body: JSON.stringify({ variables: requestValues }),
-        headers: {
-          accept: "application/zip, application/json",
-          "content-type": "application/json",
-        },
-        method: "POST",
-      });
-
-      if (response.ok) {
-        const blob = await response.blob();
-        downloadBlob(blob, `${selectedPackage.name}-${selectedPackage.version}.zip`);
-        setDownloadState("Downloaded");
-        return;
-      }
-
-      if (response.headers.get("content-type")?.includes("application/json")) {
-        const data = (await response.json()) as {
-          error?: string;
-          errors?: Record<string, string>;
-          unresolvedVariables?: string[];
-        };
-        const firstError = Object.values(data.errors ?? {})[0];
-        const firstUnresolved = data.unresolvedVariables?.[0];
-        setDownloadState(firstError ?? (firstUnresolved ? `Missing ${firstUnresolved}` : data.error ?? "API render failed"));
-        return;
-      }
-
-      setDownloadState(`API render failed (${response.status})`);
-      return;
-    } catch {
-      setDownloadState("API unavailable, using local render");
-    }
-
-    setDownloadState("Building zip");
-    try {
-      const visibility = privatePackages.some((pkg) => pkg.id === selectedPackage.id) ? "private" : "public";
-      const pkg = await loadPackageWithFiles(selectedPackage, visibility);
-      if (!pkg) {
-        setDownloadState("Could not load package files");
-        return;
-      }
-      if (renderFiles(pkg.files, requestValues).some((file) => unresolvedVariables(file.content).length > 0)) {
-        setDownloadState("Rendered files still contain unresolved variables");
-        return;
-      }
-      const blob = await createPackageZip(pkg, requestValues);
-      downloadBlob(blob, `${pkg.name}-${pkg.version}.zip`);
-      setDownloadState("Downloaded");
-    } catch (error) {
-      setDownloadState(
-        error instanceof PackageRenderLimitError
-          ? "Rendered package is too large; shorten variable values"
-          : "Couldn't build the package zip",
-      );
-    }
   }
 
   async function deleteVersion(version: HistoryVersion) {
@@ -1080,17 +940,13 @@ export function useKlippeeApp(authSession: AuthSession) {
   // Each call still reaches this render's closure (see useStableHandlers).
   const stableHandlers = useStableHandlers({
     addPrinterDraft,
-    assignCompanionAssetsToPrinter,
-    bindSelectedPackageToPrinter,
     buildDesktopInstallCommand,
-    buildPackageFromWorkspace,
     buildPrinterInstallCommand,
     cancelConfigImportReplacement,
     cancelDeletePrinter,
     reviewHistoryFileRestore,
     confirmHistoryFileRestore,
     cancelHistoryFileRestore,
-    closePrinterDetailsEditor,
     confirmConfigImportReplacement,
     confirmDeletePrinter,
     convertSelectionToVariable,
@@ -1101,11 +957,9 @@ export function useKlippeeApp(authSession: AuthSession) {
     deleteVersion,
     deleteWorkspaceFile,
     deleteWorkspaceFolder,
-    handleDownload,
     forgetDeletedPrivatePackage,
     importCompanionAssets,
     importWorkspaceFiles,
-    jumpToLine,
     linkCurrentPrinter,
     linkSelectedCompanionAssetToPackage,
     loadActiveRepositoryHistory,
@@ -1115,9 +969,7 @@ export function useKlippeeApp(authSession: AuthSession) {
     loadCompanionAssetForEdit,
     loadPrintersFromCloud,
     logout,
-    openPrinterDetailsEditor,
     publishSelectedCompanionAsset,
-    publishSelectedPackage,
     publishWorkspacePackage,
     refreshSyncStatus,
     renameWorkspaceFile,
@@ -1125,30 +977,21 @@ export function useKlippeeApp(authSession: AuthSession) {
     requestDeletePrinter,
     revokeSyncToken,
     saveCompanionAsset,
-    savePrinterDetails,
     selectPackage,
-    selectPreviewFile,
     selectPrinter,
     selectWorkspaceFile,
     setActiveTab,
     setLoginOpen,
-    setPrinterDetailsDraft,
     setPrinterPickerOpen,
     setRegistryQuery,
     setRegistryTag,
-    setSelectedCompanionAssetId,
-    setSelectedFilePath,
     startNewCompanionAsset,
     startPrinterDraftFromCatalog,
-    unbindPackageFromPrinter,
     updateCompanionAssetDraft,
-    updateCompanionAssetStructured,
-    updatePackageDraft,
     updatePrinterDetails,
     updatePublicPackageListing,
     updateVariable,
     updateWorkspaceContent,
-    useStarterConfig,
   });
 
   return {
@@ -1163,23 +1006,16 @@ export function useKlippeeApp(authSession: AuthSession) {
     companionAssetDraft,
     companionAssets,
     companionAssetStatus,
-    bindStatus,
     selectedPrinter,
     selectedPackage,
-    browserZipAvailable,
     catalogStatus,
     workspaceFilePath,
-    downloadState,
     draftSavedAt,
     cloudStatus,
     currentWorkspaceContent,
     latestVersion,
     history,
     printer,
-    missingIncludePaths,
-    missingVariables,
-    editorJumpTarget,
-    packageDownloadUrl,
     pendingConfigImport,
     fullPackageCatalog,
     filteredPackages,
@@ -1188,7 +1024,6 @@ export function useKlippeeApp(authSession: AuthSession) {
     printerStatus,
     printers,
     registryQuery,
-    renderedFile,
     repoStatus,
     switchingPrinterId,
     syncPullUrl,
@@ -1202,20 +1037,15 @@ export function useKlippeeApp(authSession: AuthSession) {
     historyFileRestoreStatus,
     pendingConfiguration,
     syncStatus,
-    syncToken,
     syncTokens,
     safetyBlocked,
     safetyFindings,
     values,
-    variableErrors,
     workspaceChanged,
-    creatingPrinter,
     pendingDeletePrinterId,
     registryTag,
-    registryTags,
     selectedPackageId,
     privatePackageStatus,
-    selectedFile,
     publishStatus,
     privatePackages,
     buildStatus,
@@ -1226,7 +1056,5 @@ export function useKlippeeApp(authSession: AuthSession) {
     selectedCompanionAssetId,
     packageVariables,
     appliedVersion,
-    printerDetailsEditorId,
-    printerDetailsDraft,
   };
 }

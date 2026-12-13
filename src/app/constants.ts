@@ -48,8 +48,6 @@ export const protectedTabs = new Set<Tab>(["Setup", "Slicer", "Printers"]);
 
 export const maxImportFiles = 64;
 export const maxImportedConfigFileBytes = 256_000;
-// Mirrors the Worker's bounded public render response before JSON/ZIP copies.
-export const maxRenderedPackageBytes = 1_024_000;
 
 export const communityRiskWarnings = [
   "Applying custom configuration may damage hardware, create unsafe motion or heating behavior, or void your printer warranty.",

@@ -19,7 +19,6 @@ const textSourcePaths = {
   openScadWorkspaceStorage: "src/features/openscad/workspaceStorage.ts",
   orcaWorkspaceView: "src/features/workflows/OrcaWorkspaceView.tsx",
   printerCatalog: "src/orcaPrinterCatalog.ts",
-  printerDetailsModal: "src/features/workflows/PrinterDetailsModal.tsx",
   printerManagement: "src/features/workflows/printerManagement.ts",
   printerManagementComponents: "src/features/workflows/components/PrinterManagementComponents.tsx",
   printerSyncPanel: "src/features/workflows/PrinterSyncPanel.tsx",
@@ -77,7 +76,6 @@ const {
   openScadWorkspaceStorage,
   orcaWorkspaceView,
   printerCatalog,
-  printerDetailsModal,
   printerManagement,
   printerManagementComponents,
   printerSyncPanel,
@@ -112,7 +110,6 @@ function assert(condition, message) {
 const workflowViews = [
   authPanel,
   printersView,
-  printerDetailsModal,
   registryView,
   publicConfigWorkspace,
   slicerWorkspaceView,
@@ -171,8 +168,6 @@ assert(
 );
 assert(workflowViews.includes("export function SlicerWorkspaceView"), "Slicer workspace view should live in the workflow feature module");
 assert(!app.includes("function WorkflowView"), "Old setup WorkflowView scaffold should stay removed");
-
-assert(app.includes("PrinterDetailsModal"), "Printer name and description editing should happen in a modal");
 
 assert(workflowViews.includes('"slicer-editor"'), "Workspace editor pane surface is missing");
 // App.registry and the registry component tests check the reviewed candidate and publish requests.
@@ -255,7 +250,7 @@ assert(pythonCad.includes("TemporaryDirectory"), "CAD processing must use tempor
 assert(openScadWorker.includes('request.mode === "preview" ? 24 : 48'), "OpenSCAD previews should use Draft facets and exports should use Normal facets");
 assert(app.includes("<OrcaWorkspaceView"), "Orca workspace route is missing");
 assert(orcaWorkspaceView.includes("export function OrcaWorkspaceView"), "Orca workspace view should live in the workflow feature module");
-assert(!orcaWorkspaceView.includes("usePrinterContext") && !orcaWorkspaceView.includes("assignCompanionAssetsToPrinter"), "Orca profile library must stay independent of the selected physical printer");
+assert(!orcaWorkspaceView.includes("usePrinterContext"), "Orca profile library must stay independent of the selected physical printer");
 assert(app.includes("https://ko-fi.com/tquinn"), "Ko-fi support link is missing");
 assert(!app.includes("kofiWidgetOverlay"), "Ko-fi floating widget should stay removed; use the sidebar link instead");
 assert(!app.includes("overlay-widget.js"), "Ko-fi overlay script should not load");

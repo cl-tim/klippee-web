@@ -126,26 +126,6 @@ export function reconcileCloudPrinters(
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
-export function packageZipUrl(pkg: ConfigPackage | null, values: VariableValues) {
-  if (!pkg) {
-    return "";
-  }
-
-  const url = new URL(`/api/packages/${pkg.id}/download.zip`, window.location.origin);
-  for (const variable of pkg.variables) {
-    if (variable.secret || variable.type === "secret") {
-      continue;
-    }
-    const value = Object.prototype.hasOwnProperty.call(values, variable.name)
-      ? values[variable.name]
-      : undefined;
-    if (value !== null && value !== undefined && String(value).trim()) {
-      url.searchParams.set(variable.name, String(value));
-    }
-  }
-  return url.toString();
-}
-
 export function shellCommandQuote(value: string) {
   return `'${value.replace(/'/g, "'\\''")}'`;
 }

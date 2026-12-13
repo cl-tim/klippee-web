@@ -29,7 +29,6 @@ import { KlippeeProvider } from "./app/contexts/KlippeeProvider";
 import { useAppShellContext } from "./app/contexts/useAppShellContext";
 import { useAccountStorageStatus } from "./app/contexts/useAccountStorage";
 import { usePackageContext } from "./app/contexts/usePackageContext";
-import { usePrinterContext } from "./app/contexts/usePrinterContext";
 import { useAuthSession } from "./app/hooks/useAuthSession";
 import { AuthRequiredPanel, EmptyPanel } from "./components/common";
 import { AuthPanel } from "./features/workflows/AuthPanel";
@@ -48,7 +47,6 @@ const PrintersView = lazy(() => import("./features/workflows/PrintersView").then
 const KlipperWorkspaceView = lazy(() => import("./features/workflows/SlicerWorkspaceView").then((module) => ({ default: module.SlicerWorkspaceView })));
 const OrcaWorkspaceView = lazy(() => import("./features/workflows/OrcaWorkspaceView").then((module) => ({ default: module.OrcaWorkspaceView })));
 const RegistryView = lazy(() => import("./features/workflows/RegistryView").then((module) => ({ default: module.RegistryView })));
-const PrinterDetailsModal = lazy(() => import("./features/workflows/PrinterDetailsModal").then((module) => ({ default: module.PrinterDetailsModal })));
 
 const tabIcons = {
   Diagnostics: FileSearch,
@@ -413,7 +411,6 @@ function AppShell() {
           <Route element={<Navigate replace to="/klipper-configs" />} path="*" />
         </Routes>
       </MantineAppShell.Main>
-      <PrinterDetailsOverlay />
     </MantineAppShell>
   );
 }
@@ -424,16 +421,6 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
   if (protectedDataPending) return fallback;
   if (protectedTabLocked) return <AuthRequiredPanel />;
   return <Suspense fallback={fallback}>{children}</Suspense>;
-}
-
-function PrinterDetailsOverlay() {
-  const { printerDetailsEditorId } = usePrinterContext();
-  if (!printerDetailsEditorId) return null;
-  return (
-    <Suspense fallback={null}>
-      <PrinterDetailsModal />
-    </Suspense>
-  );
 }
 
 function LegacyRegistryRedirect() {

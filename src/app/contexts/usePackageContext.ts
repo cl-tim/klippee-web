@@ -14,7 +14,6 @@ export type PackageContextValue = {
   registryTag: string;
   catalogStatus: string;
   values: VariableValues;
-  packageDraft: PackageDraft;
   buildStatus: string;
   publishStatus: string;
   workspacePublishable: boolean;

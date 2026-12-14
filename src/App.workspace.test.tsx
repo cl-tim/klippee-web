@@ -22,6 +22,8 @@ describe("App workspace editor", () => {
     render(<App />);
 
     await screen.findByText("Configuration Files");
+    expect(screen.getByLabelText("Workspace files and printer")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Files & printer" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Publish to Shared Configs" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Recovery/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Install/ })).toBeInTheDocument();

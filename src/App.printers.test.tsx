@@ -12,6 +12,28 @@ import {
 } from "./test/appTestUtils";
 
 describe("App printers", () => {
+  it("creates an editable Cartesian workspace from the printer catalog", async () => {
+    fetchState.user = { avatarUrl: null, displayName: "Tester", id: "u1", providers: [] };
+    stubApiRoutes((url, init) => {
+      if (url === "/api/printers" && init?.method === "POST") {
+        return jsonResponse({ savedAt: "2026-07-24T00:00:00.000Z" });
+      }
+    });
+    window.history.pushState(null, "", "/printers");
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Add printer" }));
+    const picker = within(await screen.findByRole("dialog"));
+    await userEvent.click(picker.getByRole("button", { name: /Cartesian Klipper/i }));
+    expect(picker.getByLabelText(/Printer name/)).toHaveValue("Cartesian Klipper");
+    await userEvent.click(picker.getByRole("button", { name: "Add printer" }));
+
+    expect(getAccountStored("workspaceFilePath", "")).toBe("printer.cfg");
+    expect(getAccountStored("workspaceDraftFiles", [])).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: "printer.cfg", content: expect.stringContaining("kinematics: cartesian") }),
+      expect.objectContaining({ path: "macros/startup.cfg", content: expect.stringContaining("START_PRINT") }),
+    ]));
+  });
+
   it("renders printer lists alphabetically by printer name", async () => {
     fetchState.user = { avatarUrl: null, displayName: "Tester", id: "u1", providers: [] };
     const cloudPrinters = [
@@ -56,6 +78,9 @@ describe("App printers", () => {
         "Zeta",
       ]);
     });
+    const fleet = within(screen.getByLabelText("Printer fleet"));
+    expect(fleet.getAllByText("No host report")).toHaveLength(cloudPrinters.length);
+    expect(fleet.getAllByText("Setup required")).toHaveLength(cloudPrinters.length);
   });
 
   it("links an existing printer and generates a first-import command", async () => {
@@ -182,6 +207,8 @@ describe("App printers", () => {
     await userEvent.click(screen.getByRole("button", { name: /Check capture/ }));
 
     expect(await screen.findByRole("tab", { name: "Overview" })).toBeInTheDocument();
+    expect(screen.getByText("Applied state unknown")).toBeInTheDocument();
+    expect(screen.getByText("Not reported")).toBeInTheDocument();
     await userEvent.click(screen.getByText("Host software details"));
     expect(screen.getByText("Debian GNU/Linux 12 (bookworm)")).toBeInTheDocument();
     expect(screen.getByText("v0.13.0-296-g12345678")).toBeInTheDocument();
@@ -415,11 +442,15 @@ describe("App printers", () => {
     await userEvent.click(await screen.findByRole("link", { name: "Printers" }));
     await userEvent.click(await screen.findByRole("button", { name: "Add printer" }));
     await userEvent.click(await screen.findByRole("button", { name: /Custom printer/i }));
-    const add = within(screen.getByRole("dialog")).getByRole("button", { name: "Add printer" });
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "Name your printer" })).toBeInTheDocument();
+    const add = within(dialog).getByRole("button", { name: "Add printer" });
     expect(add).toBeDisabled();
+    expect(printerCloudOperations).toEqual([]);
+    expect(getAccountStored<Array<{ id: string }>>("printers", []).map((printer) => printer.id)).toEqual([localPrinter.id]);
     await userEvent.type(await screen.findByLabelText(/Printer name/), "Printer 2");
     expect(add).toBeEnabled();
-    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add printer" }));
+    await userEvent.click(add);
 
     let storedPrinters = getAccountStored<Array<{
       history?: typeof savedHistory;

@@ -36,6 +36,34 @@ describe("App cloud sync and drafts", () => {
     });
   });
 
+  it("does not start account data loads after the signed-in workspace unmounts", async () => {
+    fetchState.user = { avatarUrl: null, displayName: "Tester", id: "u1", providers: [] };
+    let finishSnapshot!: (response: Response) => void;
+    const snapshot = new Promise<Response>((resolve) => { finishSnapshot = resolve; });
+    const requests: string[] = [];
+    let snapshotSignal: AbortSignal | null | undefined;
+    stubApiRoutes((url, init) => {
+      requests.push(url);
+      if (url === "/api/app-state") {
+        snapshotSignal = init?.signal;
+        return snapshot;
+      }
+    });
+
+    const view = render(<App />);
+    await waitFor(() => expect(requests).toContain("/api/app-state"));
+    view.unmount();
+    expect(snapshotSignal?.aborted).toBe(true);
+    const previousCount = requests.length;
+    await act(async () => {
+      finishSnapshot(jsonResponse({ state: null, updatedAt: null }));
+      await snapshot;
+    });
+    expect(requests.slice(previousCount)).not.toContainEqual(
+      expect.stringMatching(/^\/api\/(printers|repos|private-packages|companion-assets)\b/),
+    );
+  });
+
   it("keeps the locally selected printer when cloud app-state still has the previous selection", async () => {
     fetchState.user = { avatarUrl: null, displayName: "Tester", id: "u1", providers: [] };
     const firstPrinter = {
@@ -104,20 +132,15 @@ describe("App cloud sync and drafts", () => {
       previousId: null,
       source: "manual",
     }];
+    const printer = workspaceTestPrinter("printer-private-values");
     const localPrinter = {
-      ...workspaceTestPrinter("printer-private-values"),
+      ...printer,
       history,
       variableValues: { api_token: secretSentinel, max_accel: "2500" },
       workspaceDrafts: { "printer.cfg": localDraft },
       workspaceFilePath: "printer.cfg",
     };
-    const cloudPrinter: Partial<typeof localPrinter> = {
-      ...localPrinter,
-      variableValues: { max_accel: "2750" },
-    };
-    delete cloudPrinter.history;
-    delete cloudPrinter.workspaceDrafts;
-    delete cloudPrinter.workspaceFilePath;
+    const cloudPrinter = { ...printer, variableValues: { max_accel: "2750" } };
 
     setAccountStored("history", history);
     setAccountStored("printers", [localPrinter]);
@@ -181,7 +204,7 @@ describe("App cloud sync and drafts", () => {
 
     await waitFor(() => expect(appStateWrites.length).toBeGreaterThan(0), { timeout: 4_000 });
     expect(appStateWrites.join("\n")).not.toContain(secretSentinel);
-    const attemptedSave = JSON.parse(appStateWrites.at(-1) ?? "{}");
+    const attemptedSave = JSON.parse(appStateWrites[appStateWrites.length - 1]);
     expect(attemptedSave.expectedRevision).toBeNull();
     const savedState = attemptedSave.state;
     expect(savedState).not.toHaveProperty("values");
@@ -743,7 +766,7 @@ describe("App cloud sync and drafts", () => {
       editorView!.dispatch({ changes: { from: 0, insert: firstConfig } });
     });
     await waitFor(() => {
-      expect(pendingWrites.at(-1)?.files).toEqual([
+      expect(pendingWrites[pendingWrites.length - 1]?.files).toEqual([
         { content: firstConfig, path: "printer.cfg", public: false, role: "printer" },
       ]);
     }, { timeout: 4_000 });

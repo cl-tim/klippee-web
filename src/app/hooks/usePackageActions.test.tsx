@@ -35,7 +35,6 @@ describe("usePackageActions", () => {
       selectedPrinter: { ...workspaceTestPrinter("printer-1"), repositoryId: "repo-1" },
       setBuildStatus: vi.fn(),
       setCatalogStatus: vi.fn(),
-      setPackageDraft: vi.fn(),
       setPrivatePackageStatus: vi.fn(),
       setPrivatePackages,
       setPublishStatus: vi.fn(),

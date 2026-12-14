@@ -9,14 +9,15 @@ import { RegistryPublisherModal } from "./RegistryPublisherModal";
 const state = vi.hoisted(() => ({
   publish: vi.fn(),
   listing: true,
+  privatePackages: [] as Array<Record<string, unknown>>,
+  selectedPrinter: { id: "printer", name: "example2", model: "", repositoryId: "repo", packageIds: [] as string[] },
 }));
 vi.mock("../../../app/contexts/usePrinterContext", () => ({ usePrinterContext: () => ({
-  selectedPrinter: { id: "printer", name: "example2", repositoryId: "repo", packageIds: [] },
+  selectedPrinter: state.selectedPrinter,
 }) }));
 vi.mock("../../../app/contexts/usePackageContext", () => ({ usePackageContext: () => ({
   availablePackages: state.listing ? [{ id: "public", sourcePackageId: "printer-printer-workspace", title: "QIDI configuration", printer: "QIDI Plus 4", hardware: ["Klipper"], tags: [] }] : [],
-  privatePackages: [], buildStatus: "", publishStatus: "", workspacePublishable: true,
-  packageDraft: { title: "QIDI configuration", description: "", printer: "QIDI Plus 4", hardware: "Klipper", tags: "" },
+  privatePackages: state.privatePackages, buildStatus: "", publishStatus: "", workspacePublishable: true,
   publishWorkspacePackage: state.publish,
 }) }));
 
@@ -38,7 +39,12 @@ function mount({ status = currentStatus, statusFailure = false, statusPending = 
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(<MantineProvider><QueryClientProvider client={client}><RegistryPublisherModal open onClose={() => {}} /></QueryClientProvider></MantineProvider>);
 }
-beforeEach(() => { state.listing = true; state.publish.mockReset(); });
+beforeEach(() => {
+  state.listing = true;
+  state.privatePackages = [];
+  state.selectedPrinter = { id: "printer", name: "example2", model: "", repositoryId: "repo", packageIds: [] };
+  state.publish.mockReset();
+});
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("Registry publisher presentation", () => {
@@ -61,7 +67,7 @@ describe("Registry publisher presentation", () => {
     expect(screen.getAllByText("Review machine-specific settings before publishing.")).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Retry automatic update" })).toBeEnabled();
     await userEvent.click(screen.getByRole("button", { name: "Approve and republish" }));
-    const confirmation = screen.getByRole("group", { name: "Confirm public publication of QIDI configuration" });
+    const confirmation = screen.getByRole("group", { name: "Confirm public publication of example2 configuration" });
     expect(within(confirmation).getByText(/safety warning/)).toBeInTheDocument();
     expect(state.publish).not.toHaveBeenCalled();
     await userEvent.click(within(confirmation).getByRole("button", { name: "Approve and republish" }));
@@ -74,6 +80,51 @@ describe("Registry publisher presentation", () => {
     expect(await screen.findByRole("heading", { name: "Ready for first publication" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Publish to Shared Configs" })).toBeEnabled();
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+  });
+
+  it("uses selected printer defaults and keeps package metadata and manual edits isolated across printers", async () => {
+    const savedPackage = {
+      id: "printer-a-package",
+      description: "Printer A saved details",
+      hardware: ["Beacon"],
+      printer: "Voron 2.4",
+      tags: ["saved-a"],
+      title: "Printer A package details",
+    };
+    state.privatePackages = [savedPackage];
+    state.selectedPrinter = { id: "printer-a", name: "Printer A", model: "Voron 2.4", repositoryId: "repo-a", packageIds: [savedPackage.id] };
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ candidate: null })));
+    const publisher = () => (
+      <MantineProvider><QueryClientProvider client={client}>
+        <RegistryPublisherModal open onClose={() => {}} />
+      </QueryClientProvider></MantineProvider>
+    );
+    const view = render(publisher());
+    await userEvent.click(screen.getByText("Listing details", { selector: "strong" }));
+    expect(screen.getByLabelText("Listing title")).toHaveValue("Printer A package details");
+    expect(screen.getByLabelText("Description")).toHaveValue("Printer A saved details");
+
+    state.selectedPrinter = { id: "printer-b", name: "Printer B", model: "QIDI Plus 4", repositoryId: "repo-b", packageIds: [] };
+    view.rerender(publisher());
+    expect(screen.getByLabelText("Listing title")).toHaveValue("Printer B configuration");
+    expect(screen.getByLabelText("Description")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Remove printer model QIDI Plus 4" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove hardware Beacon" })).not.toBeInTheDocument();
+
+    await userEvent.clear(screen.getByLabelText("Listing title"));
+    await userEvent.type(screen.getByLabelText("Listing title"), "Printer B manual listing");
+    await userEvent.type(screen.getByLabelText("Description"), "Printer B manual details");
+
+    state.selectedPrinter = { id: "printer-a", name: "Printer A", model: "Voron 2.4", repositoryId: "repo-a", packageIds: [savedPackage.id] };
+    view.rerender(publisher());
+    expect(screen.getByLabelText("Listing title")).toHaveValue("Printer A package details");
+    expect(screen.getByLabelText("Description")).toHaveValue("Printer A saved details");
+
+    state.selectedPrinter = { id: "printer-b", name: "Printer B", model: "QIDI Plus 4", repositoryId: "repo-b", packageIds: [] };
+    view.rerender(publisher());
+    expect(screen.getByLabelText("Listing title")).toHaveValue("Printer B manual listing");
+    expect(screen.getByLabelText("Description")).toHaveValue("Printer B manual details");
   });
 
   it("waits for publication status instead of claiming the listing is current", async () => {

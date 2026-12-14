@@ -20,7 +20,7 @@ import { initialPrinter } from "../../data";
 import { type PrinterCatalogOption } from "../../orcaPrinterCatalog";
 import { starterConfigs, type StarterConfig } from "../../starterConfigs";
 import type { VariableValues } from "../../rendering";
-import type { AuthUser, PackageDraft, PrinterRecord, Tab } from "../types";
+import type { AuthUser, PrinterRecord, Tab } from "../types";
 import type { ConfigFile, HistoryVersion, PrinterState } from "../../types";
 
 /** The live workspace slices a printer record snapshots when deactivated. */
@@ -52,7 +52,6 @@ type UsePrintersOptions = {
   /** Seed the workspace draft from a catalog starter config. */
   seedStarterWorkspace: (starter: StarterConfig) => void;
   setCloudStatus: (status: string) => void;
-  setPackageDraft: Dispatch<SetStateAction<PackageDraft>>;
   setRepoStatus: (status: string) => void;
   updatePrinterState: (update: (current: PrinterState) => PrinterState) => PrinterState;
 };
@@ -77,7 +76,6 @@ export function usePrinters({
   restoreWorkspaceForPrinter,
   seedStarterWorkspace,
   setCloudStatus,
-  setPackageDraft,
   setRepoStatus,
   updatePrinterState,
 }: UsePrintersOptions) {
@@ -530,7 +528,6 @@ export function usePrinters({
       latestVersionId: record.latestVersionId,
       name: record.name,
     }));
-    setPackageDraft((current) => ({ ...current, printer: record.name, title: `${record.name} package` }));
     restoreWorkspaceForPrinter(record);
     // Seed the matching starter as the printer's initial workspace draft when
     // the user picked a catalog kinematic template. Custom printers stay
@@ -539,13 +536,6 @@ export function usePrinters({
       const starter = starterConfigs.find((candidate) => candidate.id === option.starterConfigId);
       if (starter) {
         seedStarterWorkspace(starter);
-        setPackageDraft((current) => ({
-          ...current,
-          description: starter.description,
-          hardware: starter.tags.filter((tag) => tag !== "starter").join(", "),
-          tags: Array.from(new Set(["private", ...starter.tags])).join(", "),
-          title: `${record.name} ${starter.title}`,
-        }));
       }
     }
     setPrinterStatus(`Created ${record.name}`);
@@ -588,7 +578,6 @@ export function usePrinters({
     );
     if (selectedPrinterIdRef.current === nextRecord.id) {
       updatePrinterState((current) => ({ ...current, name: nextRecord.name }));
-      setPackageDraft((current) => ({ ...current, printer: nextRecord.name }));
     }
     setPrinterStatus(`Saved ${nextRecord.name}`);
     return true;

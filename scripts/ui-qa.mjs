@@ -6,7 +6,6 @@ const textSourcePaths = {
   app: "src/App.tsx",
   appConstants: "src/app/constants.ts",
   authPanel: "src/features/workflows/AuthPanel.tsx",
-  cadParameterControl: "src/features/cadEditors/ParameterControl.tsx",
   pythonCad: "server/browser_cad.py",
   openScadWorker: "src/features/cad/openScad.worker.ts",
   css: "src/styles.css",
@@ -14,13 +13,9 @@ const textSourcePaths = {
   indexHtml: "index.html",
   logDiagnosticsView: "src/features/logDiagnostics/LogDiagnosticsView.tsx",
   modalShell: "src/components/ModalShell.tsx",
-  openScadImportsHook: "src/features/openscad/useCadImports.ts",
   openScadView: "src/features/openscad/OpenScadView.tsx",
   openScadWorkspaceStorage: "src/features/openscad/workspaceStorage.ts",
   orcaWorkspaceView: "src/features/workflows/OrcaWorkspaceView.tsx",
-  printerCatalog: "src/orcaPrinterCatalog.ts",
-  printerManagement: "src/features/workflows/printerManagement.ts",
-  printerManagementComponents: "src/features/workflows/components/PrinterManagementComponents.tsx",
   printerSyncPanel: "src/features/workflows/PrinterSyncPanel.tsx",
   printersView: "src/features/workflows/PrintersView.tsx",
   publicConfigWorkspace: "src/features/workflows/PublicConfigWorkspace.tsx",
@@ -37,7 +32,6 @@ const textSourcePaths = {
   slicerWorkspaceFileBrowser: "src/features/workflows/components/WorkspaceFileBrowser.tsx",
   slicerWorkspaceRecoveryModal: "src/features/workflows/components/WorkspaceRecoveryModal.tsx",
   slicerWorkspaceView: "src/features/workflows/SlicerWorkspaceView.tsx",
-  starterConfigs: "src/starterConfigs.ts",
   webManifest: "public/site.webmanifest",
 };
 
@@ -62,7 +56,6 @@ const {
   appConstants,
   appIcon,
   authPanel,
-  cadParameterControl,
   pythonCad,
   openScadWorker,
   css,
@@ -71,13 +64,9 @@ const {
   indexHtml,
   logDiagnosticsView,
   modalShell,
-  openScadImportsHook,
   openScadView,
   openScadWorkspaceStorage,
   orcaWorkspaceView,
-  printerCatalog,
-  printerManagement,
-  printerManagementComponents,
   printerSyncPanel,
   printersView,
   publicConfigWorkspace,
@@ -95,7 +84,6 @@ const {
   slicerWorkspaceRecoveryModal,
   slicerWorkspaceView,
   socialPreview,
-  starterConfigs,
   webManifest,
 } = sources;
 
@@ -122,7 +110,6 @@ const workflowViews = [
   slicerPrinterPickerModal,
   slicerConfigImportConfirmModal,
 ].join("\n");
-const printerManagementView = `${printerSyncPanel}\n${printerManagementComponents}`;
 const normalizedCss = css.replaceAll("\r\n", "\n");
 const socialPreviewDimensions = {
   height: socialPreview.readUInt32BE(20),
@@ -158,7 +145,7 @@ assert(
   "Web manifest must expose a square high-resolution Klippee icon",
 );
 
-// App.shell.test.tsx exercises navigation, protected routes and account controls.
+// App.shell.test.tsx exercises navigation, support links, protected routes and account controls.
 assert(!appConstants.includes("STL Tools") && !app.includes('/stl-tools'), "Removed STL tools must not remain in navigation or routing");
 assert(app.includes('from "./app/constants"'), "App shell should import shared app constants");
 assert(
@@ -169,7 +156,6 @@ assert(
 assert(workflowViews.includes("export function SlicerWorkspaceView"), "Slicer workspace view should live in the workflow feature module");
 assert(!app.includes("function WorkflowView"), "Old setup WorkflowView scaffold should stay removed");
 
-assert(workflowViews.includes('"slicer-editor"'), "Workspace editor pane surface is missing");
 // App.registry and the registry component tests check the reviewed candidate and publish requests.
 assert(app.includes("<OpenScadView"), "OpenSCAD Studio route is missing");
 assert(
@@ -187,12 +173,7 @@ assert(
     && scadConverter.includes("_unsupported"),
   "OpenSCAD to build123d conversion must reuse the validated file staging and report unsupported operations",
 );
-assert(
-  app.includes('<ParametricCadEditor key={`gridfinity-${navigationKey}`} kind="gridfinity" />')
-    && app.includes('<ParametricCadEditor key={`opengrid-${navigationKey}`} kind="opengrid" />')
-    && app.includes('<ParametricCadEditor key={`underware-${navigationKey}`} kind="underware" />'),
-  "Gridfinity, OpenGrid, and OpenGrid Underware routes must use the focused CAD editor",
-);
+// dev-smoke.mjs opens each CAD route and checks its default preview in Chromium.
 // Model sources, attribution, previews and exports are exercised in the CAD editor tests.
 assert(
   css.includes(".cad-editor-workspace")
@@ -202,29 +183,14 @@ assert(
 );
 assert(app.includes("<LogDiagnosticsView"), "Log Diagnostics route is missing");
 assert(logDiagnosticsView.includes('className="log-diagnostics"'), "Log Diagnostics workspace surface is missing");
-assert(logDiagnosticsView.includes("downloadKlippyHtmlReport"), "Log Diagnostics HTML export is missing");
+// LogDiagnosticsView.test.tsx checks the exported HTML report and its findings.
 assert(openScadView.includes('className="openscad-workspace"'), "OpenSCAD workspace surface is missing");
-assert(openScadView.includes("parseOpenScadParameters"), "OpenSCAD Customizer parameter parsing is not wired in");
-assert(cadParameterControl.includes("parameter.description"), "OpenSCAD parameter descriptions are not rendered");
-assert(!openScadView.includes('"Fine"'), "OpenSCAD Studio should not expose selectable render quality");
+// OpenScadView.test.tsx covers imports, help, editable parameters and read-only reconstruction output.
 assert(openScadView.includes("runScad"), "CAD rendering must use the browser worker");
 assert(
-  openScadView.includes('kind: "build123d"')
-    && pythonCad.includes("render_build123d_payload(payload") ,
+  pythonCad.includes("render_build123d_payload(payload"),
   "build123d rendering must use the validated reconstruction plan",
 );
-assert(
-  openScadImportsHook.includes('kind: "convert"')
-    && openScadView.includes('<NativeSelect') && openScadView.includes('aria-label="Reconstruction output"') && openScadView.includes('value: "build123d"') && openScadView.includes('setConversionTarget(value'),
-  "CAD reconstruction target selection is missing",
-);
-assert(
-  openScadView.includes('readOnly={currentEngine !== "openscad"}'),
-  "Generated Python CAD source must not be executable browser input",
-);
-assert(openScadView.includes("autosaved only in this browser"), "OpenSCAD must explain its browser-only workspace storage");
-assert(openScadImportsHook.includes('fetch("/api/cad/import-scad"'), "OpenSCAD URL import must use the bounded same-origin API");
-assert(openScadView.includes("public GitHub repository, folder, or file URL"), "OpenSCAD URL import guidance is missing");
 assert(
   openScadWorkspaceStorage.includes("openScadWorkspaceStorageName")
     && openScadWorkspaceStorage.includes("storage.saveStored")
@@ -232,12 +198,6 @@ assert(
   "OpenSCAD workspace persistence must remain account-scoped",
 );
 assert(scadImports.includes("maxImportTotalBytes") && scadImports.includes("safeRemoteUrl"), "Remote SCAD imports need size and URL safety checks");
-assert(!openScadView.includes("Starter template"), "Removed OpenSCAD starter templates must not return");
-assert(
-  openScadView.includes("BOSL2 is available when rendering")
-    && openScadView.includes("include &lt;BOSL2/std.scad&gt;"),
-  "OpenSCAD Studio must explain how to use its bundled BOSL2 library",
-);
 assert(
   css.includes("grid-template-rows: auto minmax(0, 1fr) auto auto auto;"),
   "OpenSCAD preview must shrink within the available browser height",
@@ -250,71 +210,24 @@ assert(pythonCad.includes("TemporaryDirectory"), "CAD processing must use tempor
 assert(openScadWorker.includes('request.mode === "preview" ? 24 : 48'), "OpenSCAD previews should use Draft facets and exports should use Normal facets");
 assert(app.includes("<OrcaWorkspaceView"), "Orca workspace route is missing");
 assert(orcaWorkspaceView.includes("export function OrcaWorkspaceView"), "Orca workspace view should live in the workflow feature module");
-assert(!orcaWorkspaceView.includes("usePrinterContext"), "Orca profile library must stay independent of the selected physical printer");
-assert(app.includes("https://ko-fi.com/tquinn"), "Ko-fi support link is missing");
 assert(!app.includes("kofiWidgetOverlay"), "Ko-fi floating widget should stay removed; use the sidebar link instead");
 assert(!app.includes("overlay-widget.js"), "Ko-fi overlay script should not load");
-assert(printerCatalog.includes("generic-klipper-cartesian"), "Printer catalog should include launch-ready starter choices");
-assert(!starterConfigs.includes("export const starterConfigs: StarterConfig[] = [];"), "Starter config onboarding must not be an empty scaffold");
-assert(starterConfigs.includes("Generic Cartesian Klipper Starter"), "Starter configs should include a reviewed Cartesian starter");
 
 assert(modalShell.includes("Modal.Overlay") && modalShell.includes("zIndex={200}"), "Modal overlay must sit above app and workspace navigation");
 assert(modalShell.includes('"login-modal": 420'), "Login dialog should retain its focused width");
 assert(css.includes(".sidebar-auth-slot") && css.includes("margin-top: auto"), "Auth panel should stay anchored low in the sidebar");
 assert(authPanel.includes('className="sign-out-button" color="red"'), "Sign out action should use Mantine danger styling");
 assert(css.includes(".printer-summary-row"), "Selected printer summary row should support the edit action");
-assert(modalShell.includes('"printer-details-modal": 480'), "Printer details dialog should retain its focused width");
 assert(workflowViews.includes("<PageHeader"), "Workflow routes should use the shared page header");
 assert(workflowViews.includes("<ModalShell"), "Workflow dialogs should use the shared Mantine modal shell");
 assert(workflowViews.includes("<SearchField"), "Package search should use the shared search field");
-assert(printerManagementView.includes("linkCurrentPrinter"), "Printer sync should support linking an existing printer");
-assert(printerManagementView.includes("buildPrinterInstallCommand(configDirectory, true)"), "Printer management should generate a first-capture command");
-assert(
-  printerManagementView.includes("Run the setup command on the printer host")
-    && printerManagementView.includes('command="hlab klippee target"')
-    && printerManagementView.includes('command="hlab klippee check --diff"')
-    && printerManagementView.includes('command="hlab klippee capture"')
-    && printerManagementView.includes('command="hlab klippee apply"'),
-  "Printer management should expose target-aware capture and apply commands",
-);
-assert(
-  slicerWorkspaceView.includes('navigate("/printers?section=cli")') && !slicerWorkspaceView.includes("InstallModal"),
-  "Workspace Install should route to printer CLI instructions instead of opening a duplicate modal",
-);
-assert(printerManagementView.includes("Desktop IDE") && printerManagementView.includes("Generate setup command"), "Printer sync should expose the desktop IDE workflow");
-assert(
-  printerManagementView.includes("desktop-sync-workflow") &&
-    !printerManagementView.includes("desktop-setup-steps") &&
-    printerManagementView.includes("Create your configuration folder") &&
-    printerManagementView.includes("Connect hlab and download the configuration") &&
-    printerManagementView.includes("Edit and sync your configuration") &&
-    printerManagementView.includes("hlab klippee target") &&
-    printerManagementView.includes("<HlabReleaseDownloads platform={desktopPlatform}"),
-  "Desktop CLI setup should present exactly three progressive workflow steps",
-);
-assert(
-  printerManagementView.includes('aria-label="Desktop operating system"') &&
-    printerManagementView.includes("Windows") &&
-    printerManagementView.includes("macOS / Linux") &&
-    !printerManagementView.includes("desktopDirectory"),
-  "Desktop CLI setup should use the terminal working directory instead of a separate path field",
-);
-assert(
-  printerManagementView.includes("klippee install-moonraker") && printerManagementView.includes("Mainsail and Fluidd"),
-  "Printer sync should expose the Moonraker macro installer",
-);
+// App.printers.test.tsx and App.workspace.test.tsx exercise starter selection, printer setup,
+// sync-state transitions, CLI guidance, desktop setup, and the Install route.
 assert(printersView.includes("PrinterSyncPanel"), "Printer sync should live on the Printers page");
-assert(printerManagementView.includes("Connect hlab") && printerManagementView.includes("Generate setup command"), "Attached printers should offer a regenerated CLI setup command");
 assert(
-  !printerManagementView.includes("Manage configuration from the printer host") &&
-    normalizedCss.includes(".cli-install-card,\n.cli-command-card {\n  width: 100%;\n}"),
-  "CLI instructions should avoid a redundant intro and use the full printer detail width",
+  normalizedCss.includes(".cli-install-card,\n.cli-command-card {\n  width: 100%;\n}"),
+  "CLI instructions should use the full printer detail width",
 );
-assert(
-  printerManagementView.includes("printer-management-tabs") && printerManagementView.includes("Manage CLI access"),
-  "Secondary printer tasks should use progressive sections with CLI access collapsed",
-);
-assert(printerManagementView.includes("hostInfo"), "Attached printers should render reported host details");
 assert(
   normalizedCss.includes(".printer-management-shell {\n  display: grid;") &&
     normalizedCss.includes("grid-template-columns: minmax(250px, 300px) minmax(0, 1fr);"),
@@ -323,18 +236,6 @@ assert(
 assert(
   css.includes("@media (max-width: 980px)") && css.includes(".printer-management-tabs"),
   "Printer management should provide a compact responsive layout and progressive sections",
-);
-assert(printersView.includes("No host report") && !printersView.includes("packageIds.length"), "Printer fleet rows should prioritize connection and config state");
-assert(printerManagementView.includes('value={!appliedVersion ? "Not reported"') && !printerManagementView.includes("appliedVersion ?? latestVersion"), "Unknown applied state must not fall back to desired configuration");
-assert(
-  printerManagement.includes("return printer.latestVersionId || 0"),
-  "The latest desired pointer should remain the printer configuration target",
-);
-assert(
-  slicerPrinterPickerModal.includes("Name your printer") &&
-    !slicerPrinterPickerModal.includes('onClick={() => startPrinterDraftFromCatalog(option)}') &&
-    slicerPrinterPickerModal.includes("startPrinterDraftFromCatalog(option, details)"),
-  "Adding a printer should confirm its identity before creating the profile",
 );
 assert(css.includes("--control-height: 2.75rem") && css.includes("--text-body: 1rem") && css.includes("--text-secondary: 0.875rem"), "Readable shared type and control sizing tokens are missing");
 assert(registryView.includes('className="registry-view"'), "Registry should use its bounded catalog layout");
@@ -346,25 +247,16 @@ assert(css.includes("@media (max-width: 980px)"), "Tablet responsive breakpoint 
 assert(css.includes("@media (max-width: 560px)"), "Mobile responsive breakpoint is missing");
 assert(css.includes(".slicer-layout") && css.includes("grid-template-columns"), "Slicer layout grid is missing");
 assert(
-  slicerWorkspaceView.includes('aria-label="Workspace files and printer"') &&
-    slicerWorkspaceView.includes('aria-controls="slicer-workspace-navigation"') &&
-    slicerWorkspaceView.includes("Files &amp; printer") &&
-    slicerWorkspaceFileBrowser.includes("onFileSelected") &&
-    !css.includes("@media (max-width: 1700px)") &&
-    slicerWorkspaceView.includes("<Drawer") &&
-    slicerWorkspaceView.includes("returnFocus") &&
-    slicerWorkspaceView.includes("trapFocus") &&
+  !css.includes("@media (max-width: 1700px)") &&
     css.includes("min-height: clamp(480px, 62dvh, 720px)"),
-  "Klipper file navigation must stay visible at desktop widths and use a drawer only below the tablet breakpoint",
+  "Klipper workspace layout must keep its bounded editor height without an oversized breakpoint",
 );
+// App.shell.test.tsx and App.workspace.test.tsx cover app-menu controls and
+// rendered workspace drawer, recovery, and variable interactions.
 assert(
-  app.includes("appNavigationExpanded") &&
-    app.includes("appNavigationPinned") &&
-    app.includes("Collapse app menu") &&
-    app.includes("Pin app menu") &&
-    css.includes(".app-shell.is-navigation-collapsed") &&
+  css.includes(".app-shell.is-navigation-collapsed") &&
     css.includes(".sidebar.is-collapsed .tab"),
-  "The desktop app navigation must remain collapsible and pinnable",
+  "Collapsed app navigation must retain its layout styling",
 );
 assert(
   normalizedCss.includes(".workspace-layout > *,\n.slicer-layout > *") &&
@@ -388,25 +280,7 @@ assert(
   "CodeMirror selections must use the high-contrast dark-theme highlight",
 );
 assert(!css.includes(".cm-gutterElement {\n  box-sizing: border-box;\n  min-height"), "CodeMirror gutter elements must not force a fake line row");
-assert(!slicerWorkspaceView.includes('className="slicer-right"'), "Klipper tools should no longer be squeezed into a right rail");
-assert(
-  slicerWorkspaceView.includes('className="slicer-workspace-main"') &&
-    !slicerWorkspaceView.includes("<PackagePanel") &&
-    slicerWorkspaceView.includes("WorkspaceRecoveryModal") &&
-    slicerWorkspaceView.includes('aria-label="Workspace actions"') &&
-    slicerWorkspaceRecoveryModal.includes("Delete recovery point") &&
-    editor.includes("contextualVariableTooltip") &&
-    editor.includes("Set variable value") &&
-    editor.includes("Make variable") &&
-    css.includes(".cm-variable-tooltip") &&
-    !slicerWorkspaceEditor.includes("Select a value first"),
-  "Klipper variables must use contextual CodeMirror actions without a persistent bottom dock",
-);
-assert(
-  !slicerWorkspaceEditor.includes("selectedPackage?.variables")
-    && !slicerWorkspaceEditor.includes("Package variables appear here"),
-  "Registry package variables must not leak into the current printer workspace",
-);
+assert(css.includes(".cm-variable-tooltip"), "Contextual variable tooltip styling is missing");
 assert(!editor.includes('return "section"'), "CodeMirror stream language should not emit an unsupported section highlight token");
 assert(
   app.includes('className="sidebar-project-links"') && css.includes(".sidebar-project-links"),

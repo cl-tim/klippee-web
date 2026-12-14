@@ -6,6 +6,9 @@ import type { KlippyLogAnalysis } from "./types";
 import { pickDefaultSession } from "./defaultSession";
 import { LogDiagnosticsView } from "./LogDiagnosticsView";
 import { renderWithUi } from "../../test/uiTestUtils";
+import { downloadBlob } from "../../rendering";
+
+vi.mock("../../rendering", () => ({ downloadBlob: vi.fn() }));
 
 function analysisFixture(overrides: {
   findings?: Array<{ session: number }>;
@@ -88,7 +91,7 @@ describe("LogDiagnosticsView", () => {
     expect(window.location.search).toBe("");
   });
 
-  it("analyzes an uploaded log and exposes the report controls", async () => {
+  it("exports the findings from an uploaded log as an HTML report", async () => {
     vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => window.setTimeout(() => callback(0), 0));
     const { container } = renderWithUi(<LogDiagnosticsView />);
     const input = container.querySelector<HTMLInputElement>('input[type="file"]');
@@ -104,7 +107,11 @@ describe("LogDiagnosticsView", () => {
     expect(screen.getByText("Temperature sensor reading is out of range")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Select diagnostic session" })).toHaveValue("1");
     expect(screen.getAllByText(/Session 1 · log starts mid-session/).length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: /Export HTML/i })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Export HTML/i }));
+    expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "thermal-klippy-analysis.html");
+    const [report] = vi.mocked(downloadBlob).mock.calls[0];
+    expect(report.type).toMatch(/^text\/html/);
+    expect(await report.text()).toContain("Temperature sensor reading is out of range");
     expect(screen.getByRole("tab", { name: "Timeline" })).toBeInTheDocument();
   });
 
@@ -262,7 +269,8 @@ describe("LogDiagnosticsView", () => {
 
     expect(screen.getByText(/hardware identifiers, serial paths, hostnames, IP addresses/i)).toBeInTheDocument();
     expect(screen.getByText(/stored compressed for up to 90 days/i)).toBeInTheDocument();
-    const submit = screen.getAllByRole("button", { name: "Submit for improvements" }).at(-1)!;
+    const submitButtons = screen.getAllByRole("button", { name: "Submit for improvements" });
+    const submit = submitButtons[submitButtons.length - 1];
     expect(submit).toBeDisabled();
 
     await userEvent.click(screen.getByLabelText(/information about my printer and host/i));

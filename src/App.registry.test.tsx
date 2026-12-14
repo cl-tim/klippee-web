@@ -222,6 +222,11 @@ describe("App registry and publishing", () => {
     setAccountStored("selectedPrinterId", printer.id);
     setAccountStored("workspaceFilePath", workspaceFile.path);
     setAccountStored("workspaceContent", editedWorkspaceFile.content);
+    // Older browsers persisted this listing once for the entire account.
+    setAccountStored("packageDraft", {
+      title: "Other printer listing", printer: "Other printer", description: "Other printer details",
+      hardware: "Old hardware", tags: "old-tag",
+    });
     setAccountStored("workspaceDraftFiles", [editedWorkspaceFile]);
     setAccountStored("workspaceDrafts", { [workspaceFile.path]: editedWorkspaceFile.content });
     let savedPrivatePackageId = "";
@@ -324,6 +329,9 @@ describe("App registry and publishing", () => {
     expect(candidateSource).toHaveTextContent("APPLIED_CANDIDATE");
     expect(candidateSource).not.toHaveTextContent("PRIVATE_EDITOR_DRAFT");
     await userEvent.click(screen.getByText("Listing details", { selector: "strong" }));
+    expect(screen.getByLabelText("Listing title")).toHaveValue("Workspace printer configuration");
+    expect(screen.getByLabelText("Description")).toHaveValue("");
+    expect(screen.queryByRole("button", { name: "Remove search tags old-tag" })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Listing title"), { target: { value: "Workspace share test" } });
     fireEvent.change(screen.getByLabelText("Description"), { target: { value: "A reviewed public test configuration." } });
     expect(screen.getByRole("button", { name: "Remove printer model Workspace printer" })).toBeInTheDocument();
@@ -339,7 +347,6 @@ describe("App registry and publishing", () => {
     expect(screen.getByRole("button", { name: "Remove hardware Beacon" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Remove hardware Beacon" }));
     expect(screen.queryByRole("button", { name: "Remove hardware Beacon" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Remove search tags imported" }));
     const tagInput = screen.getByRole("combobox", { name: "Search tags" });
     await userEvent.type(tagInput, "reviewed{Enter}");
     expect(screen.getByRole("button", { name: "Remove search tags reviewed" })).toBeInTheDocument();
@@ -359,6 +366,9 @@ describe("App registry and publishing", () => {
     expect(publishedRepositoryId).toBe("repo-publish-printer");
     expect(publishedExpectedVersionId).toBe("repo-publish-version-1");
     expect(savedPrivatePackage).toMatchObject({
+      title: "Workspace share test",
+      printer: "Workspace printer",
+      tags: ["private", "reviewed"],
       files: [{ content: workspaceFile.content, path: workspaceFile.path }],
       variables: [{ name: "mcu_serial" }],
     });
@@ -655,7 +665,7 @@ describe("App registry and publishing", () => {
     expect(window.location.pathname).toBe("/packages/pub-1");
 
     const detail = screen.getByRole("region", { name: "Public One" });
-    await userEvent.click(within(detail).getByRole("link", { name: "Shared Configs", exact: true }));
+    await userEvent.click(within(detail).getByRole("link", { name: "Shared Configs" }));
     expect(await screen.findByRole("button", { name: /Public One/ })).toBeInTheDocument();
     expect(detailRequests()).toHaveLength(1);
   });

@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, ChevronDown, Copy, ExternalLink, FileCode2
 import { useCallback, useMemo, useState } from "react";
 import { usePackageContext } from "../../../app/contexts/usePackageContext";
 import { usePrinterContext } from "../../../app/contexts/usePrinterContext";
+import type { PackageDraft } from "../../../app/types";
 import { formatDate } from "../../../app/format";
 import { usePrinterPublicationCandidate } from "../../../app/hooks/usePrinterPublicationCandidate";
 import { usePublicPackageApprovalStatus } from "../../../app/hooks/usePublicPackageApprovalStatus";
@@ -63,7 +64,6 @@ export function RegistryPublisherModal({
   const {
     availablePackages,
     buildStatus,
-    packageDraft,
     privatePackages,
     publishStatus,
     publishWorkspacePackage,
@@ -73,7 +73,7 @@ export function RegistryPublisherModal({
   const [pendingPublicConfirmation, setPendingPublicConfirmation] = useState<string | null>(null);
   const [publishingCandidateVersionId, setPublishingCandidateVersionId] = useState<string | null>(null);
   const { copied: shareLinkCopied, copy: copyToClipboard } = useCopyFeedback();
-  const [listingDraftOverrides, setListingDraftOverrides] = useState<Record<string, Partial<typeof packageDraft>>>({});
+  const [listingDraftOverrides, setListingDraftOverrides] = useState<Record<string, Partial<PackageDraft>>>({});
 
   const deterministicWorkspacePackageId = selectedPrinter ? `printer-${selectedPrinter.id}-workspace` : "";
   const workspacePrivatePackage = privatePackages.find(
@@ -85,13 +85,11 @@ export function RegistryPublisherModal({
   const baseListingDraft = workspacePrivatePackage
     ? listingDraftFor(workspacePrivatePackage)
     : {
-        ...packageDraft,
-        printer: packageDraft.printer || selectedPrinter?.name || "",
-        tags: packageDraft.tags
-          .split(",")
-          .map((tag) => tag.trim())
-          .filter((tag) => tag && tag !== "private" && tag !== "public")
-          .join(", "),
+        description: "",
+        hardware: "Klipper",
+        printer: selectedPrinter?.model || selectedPrinter?.name || "",
+        tags: "",
+        title: selectedPrinter ? `${selectedPrinter.name} configuration` : "",
       };
   const listingDraft = {
     ...baseListingDraft,

@@ -4,9 +4,7 @@ import { HelpRow } from "./FieldHelp";
 
 const dialogWidths: Record<string, number> = {
   "login-modal": 420,
-  "printer-details-modal": 480,
   "confirm-modal": 440,
-  "install-modal": 620,
   "registry-publisher-modal": 1040,
   "workspace-recovery-modal": 900,
   "printer-picker-modal": 700,

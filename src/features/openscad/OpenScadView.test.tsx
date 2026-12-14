@@ -61,6 +61,45 @@ describe("OpenSCAD workspace panels", () => {
     });
     expect(screen.getByRole("combobox", { name: "Entry file" })).toHaveValue("model.scad");
     expect(screen.queryByText("Starter template")).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: /quality/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Fine" })).not.toBeInTheDocument();
+  });
+
+  it("shows local storage and BOSL2 guidance in the source help", async () => {
+    await renderOpenScadView();
+    await userEvent.click(screen.getByRole("button", { name: /Help for Source/i }));
+    expect(await screen.findByText(/autosaved only in this browser/i)).toBeVisible();
+    expect(screen.getByText("include <BOSL2/std.scad>")).toBeVisible();
+  });
+
+  it("loads a URL through Klippee and uses the imported Customizer values for export", async () => {
+    const url = "https://github.com/example/parts";
+    const source = "// Outside width in millimetres.\nwidth = 24;\ncube(width);";
+    const fetchImport = vi.fn().mockResolvedValue(Response.json({
+      files: [{ name: "part.scad", source }], mainFile: "part.scad",
+    }));
+    vi.stubGlobal("fetch", fetchImport);
+    await renderOpenScadView();
+    await userEvent.click(screen.getByRole("button", { name: "Load OpenSCAD from URL" }));
+    await userEvent.click(screen.getByRole("button", { name: "Help for SCAD or GitHub URL" }));
+    expect(await screen.findByText(/public GitHub repository, folder, or file URL/i)).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    fireEvent.change(screen.getByRole("textbox", { name: "SCAD or GitHub URL" }), { target: { value: url } });
+    await userEvent.click(screen.getByRole("button", { name: "Load" }));
+    expect(fetchImport).toHaveBeenCalledWith("/api/cad/import-scad", expect.objectContaining({
+      method: "POST", body: JSON.stringify({ url }),
+    }));
+    const parameters = within(screen.getByLabelText("Customizer parameters panel"));
+    const width = await parameters.findByLabelText("Width");
+    expect(width).toHaveDisplayValue("24");
+    await userEvent.click(parameters.getByRole("button", { name: "Help for Width" }));
+    expect(await screen.findByText("Outside width in millimetres.")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    fireEvent.change(width, { target: { value: "32" } });
+    await userEvent.click(screen.getByRole("button", { name: "Export STL" }));
+    expect(runScad).toHaveBeenCalledWith(expect.objectContaining({
+      mainFile: "part.scad", mode: "export", parameters: expect.objectContaining({ width: 32 }),
+    }), expect.any(AbortSignal));
   });
 
   it("exports the active OpenSCAD workspace through the shared STL lifecycle", async () => {
@@ -161,6 +200,7 @@ describe("OpenSCAD workspace panels", () => {
     });
     expect(await screen.findByRole("combobox", { name: "Entry file" })).toHaveValue("sample.build123d.py");
     expect(screen.getByText("Source — generated build123d")).toBeVisible();
+    expect(screen.getByRole("textbox", { name: /Source.*generated build123d/i })).toHaveAttribute("readonly");
 
     await waitFor(() => {
       expect(engine).toHaveBeenLastCalledWith(

@@ -1,6 +1,5 @@
 import {
   useCallback,
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -9,20 +8,8 @@ import {
 } from "react";
 import { matchPath, useLocation, useNavigate } from "react-router";
 import { cloudFetch } from "./cloudFetch";
-import {
-  parseAppStateResponse,
-  parsePrivatePackagesResponse,
-  parseRepoListResponse,
-  verifyRepositoryVersionsResponse,
-} from "./responseGuards";
-import {
-  effectiveLocalWorkspaceFiles,
-  hasLocalWorkspaceDraft,
-  reconcileRepositoryWorkspace,
-  sortCloudVersions,
-} from "./workspaceReconciliation";
 import type { AuthSession } from "./hooks/useAuthSession";
-import { cloudAppStatesEqual, useCloudAppState } from "./hooks/useCloudAppState";
+import { useCloudAppState } from "./hooks/useCloudAppState";
 import { useCompanionAssetManager } from "./hooks/useCompanionAssetManager";
 import { usePackageActions } from "./hooks/usePackageActions";
 import { usePersistedState } from "./hooks/usePersistedState";
@@ -35,10 +22,12 @@ import { useHistoryFileRestore } from "./hooks/useHistoryFileRestore";
 import { useSelectedPackage } from "./hooks/useSelectedPackage";
 import { useWorkspaceActions } from "./hooks/useWorkspaceActions";
 import { useWorkspaceAnalysis } from "./hooks/useWorkspaceAnalysis";
+import { useCloudInitialization } from "./hooks/useCloudInitialization";
+import { useRepositoryHistory } from "./hooks/useRepositoryHistory";
+import { effectiveLocalWorkspaceFiles } from "./workspaceReconciliation";
 import { pathTabs, protectedTabs, tabPaths } from "./constants";
 import type {
   CloudState,
-  PackageDraft,
   PendingConfigImport,
   PrinterRecord,
   Tab,
@@ -49,7 +38,6 @@ import {
   loadInitialPrivatePackages,
 } from "./helpers";
 import { initialPrinter } from "../data";
-import { repositoryFilesRevision } from "../repositoryRevision";
 import { useWorkspaceState } from "./hooks/useWorkspaceState";
 import { useDraftSync } from "./hooks/useDraftSync";
 import type { VariableValues } from "../rendering";
@@ -132,7 +120,6 @@ export function useKlippeeApp(authSession: AuthSession) {
     workspaceDrafts: startingWorkspaceDrafts,
   });
   const printerRef = useRef(printer);
-  const repositoryLoadSequenceRef = useRef(0);
   const setSynchronizedPrinter = useCallback<Dispatch<SetStateAction<PrinterState>>>((action) => {
     const next = typeof action === "function" ? action(printerRef.current) : action;
     printerRef.current = next;
@@ -152,13 +139,6 @@ export function useKlippeeApp(authSession: AuthSession) {
   );
   const [privatePackageStatus, setPrivatePackageStatus] = useState("Sign in to sync private packages");
   const [buildStatus, setBuildStatus] = useState("");
-  const [packageDraft, setPackageDraft] = usePersistedState<PackageDraft>("packageDraft", {
-    description: "Private reusable config package built from the current workspace.",
-    hardware: "Klipper",
-    printer: "",
-    tags: "private, imported",
-    title: "Private printer package",
-  });
   const {
     authChecked,
     authStatus,
@@ -215,7 +195,6 @@ export function useKlippeeApp(authSession: AuthSession) {
     restoreWorkspaceForPrinter,
     seedStarterWorkspace,
     setCloudStatus,
-    setPackageDraft,
     setRepoStatus,
     updatePrinterState,
   });
@@ -332,6 +311,21 @@ export function useKlippeeApp(authSession: AuthSession) {
     setPrinter: setSynchronizedPrinter,
     setPrinters: setSynchronizedPrinters,
     setRepoStatus,
+  });
+  const { loadRepositoryHistory: historyLoader } = useRepositoryHistory({
+    printerCloudQueue,
+    selectedPrinterIdRef,
+    printersRef,
+    getWorkspaceSnapshot,
+    selectedPrinter,
+    latestVersion,
+    activeRepositoryId,
+    syncConflict,
+    setRepoStatus,
+    updatePrinterState,
+    commitWorkspaceState,
+    clearSyncConflict,
+    updatePrinterLocally,
   });
   function getWorkspaceReviewSnapshot() {
     const record = printersRef.current.find(candidate => candidate.id === selectedPrinterIdRef.current);
@@ -454,7 +448,6 @@ export function useKlippeeApp(authSession: AuthSession) {
     selectedPrinter,
     setBuildStatus,
     setCatalogStatus,
-    setPackageDraft,
     setPrivatePackageStatus,
     setPrivatePackages,
     setPublishStatus,
@@ -505,129 +498,27 @@ export function useKlippeeApp(authSession: AuthSession) {
       setSelectedCompanionAssetId(state.selectedCompanionAssetId);
     }
 
-    return {
-      history: state.history,
-      printer: state.printer,
-      printers: restoredPrinters,
-      repositoryId: state.repositoryId,
-      selectedCompanionAssetId: state.selectedCompanionAssetId,
-      selectedFilePath: state.selectedFilePath,
-      selectedPackageId: state.selectedPackageId,
-      selectedPrinterId: state.selectedPrinterId,
-      workspaceContent: state.workspaceContent,
-      workspaceFilePath: state.workspaceFilePath,
-    } satisfies CloudState;
+    return state.selectedPrinterId;
   }
 
-  async function loadPrivatePackagesFromCloud() {
-    const result = await cloudFetch("/api/private-packages", {
-      onStatus: setPrivatePackageStatus,
-      validate: parsePrivatePackagesResponse,
-      messages: {
-        pending: "Loading private packages",
-        fail: "Private package load failed",
-        error: "Private package load unavailable",
-      },
-    });
-    if (!result.ok || !result.data) {
-      return;
-    }
-
-    const packagesFromCloud = result.data.packages;
-    setPrivatePackages(packagesFromCloud);
-    setPrivatePackageStatus(
-      packagesFromCloud.length === 0
-        ? "No cloud private packages yet"
-        : `Loaded ${packagesFromCloud.length} private package${packagesFromCloud.length === 1 ? "" : "s"}`,
-    );
-  }
-
-  async function loadExistingRepositoryAfterSignIn() {
-    const result = await cloudFetch("/api/repos", {
-      validate: parseRepoListResponse,
-      onStatus: setRepoStatus,
-      messages: { fail: "Repo lookup failed", error: "Repo lookup unavailable" },
-    });
-    if (!result.ok || !result.data) {
-      return;
-    }
-    setRepoStatus(
-      result.data.repositories.length ? "Create a repo for this printer" : "Create a cloud repo when ready",
-    );
-  }
-
-  async function loadCloudAppStateAfterSignIn() {
-    const result = await cloudFetch("/api/app-state", {
-      validate: parseAppStateResponse,
-      onStatus: setCloudStatus,
-      messages: { fail: "Cloud state unavailable", error: "Cloud state unavailable" },
-    });
-    if (!result.ok || !result.data) {
-      return null;
-    }
-    if (hasStartingLocalDraft && result.data.state !== null
-      && (startingCloudRevision === undefined || startingCloudRevision !== result.data.revision)
-      && !cloudAppStatesEqual(currentCloudState(), result.data.state)) {
-      setCloudStatus("Local draft restored; the cloud backup changed in another session. Your draft has been kept on this device.");
-      return null;
-    }
-    setCloudStateRevision(result.data.revision);
-    if (result.data.state) {
-      if (hasStartingLocalDraft) {
-        setCloudStatus("Local draft restored; cloud autosave will resume");
-        return null;
-      }
-      const restoredState = applyCloudAppState(result.data.state);
-      setCloudStatus("Cloud state restored");
-      return restoredState;
-    }
-    return null;
-  }
-
-  useEffect(() => {
-    let active = true;
-    if (!authChecked) {
-      return () => {
-        active = false;
-      };
-    }
-    if (!authUser) {
-      return () => {
-        active = false;
-      };
-    }
-    const bootstrapUserId = authUser.id;
-    async function bootstrapCloudData() {
-      // Switching printers is persisted locally immediately, while the legacy
-      // cloud app-state snapshot may still contain the previous selection.
-      // Capture the browser's explicit choice before app-state restoration so
-      // a refresh cannot jump back to that stale cloud selection.
-      const locallySelectedPrinterId = loadStored("selectedPrinterId", "");
-      const restoredState = await loadCloudAppStateAfterSignIn();
-      const secondaryLoads = Promise.all([
-        loadExistingRepositoryAfterSignIn(),
-        loadPrivatePackagesFromCloud(),
-        loadCompanionAssetsFromCloud(),
-      ]);
-      await loadPrintersFromCloud(
-        locallySelectedPrinterId || restoredState?.selectedPrinterId,
-        restoredState?.selectedPrinterId,
-        startingLocalVariableValuesByPrinter,
-      );
-      if (active) {
-        setCloudBootstrapUserId(bootstrapUserId);
-      }
-      await secondaryLoads;
-    }
-    // Cloud app-state hydrates a new/clean browser scope. A real local draft
-    // wins on a returning browser and resumes autosave after printer metadata
-    // is reconciled.
-    void bootstrapCloudData();
-    return () => {
-      active = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authChecked, authUser]);
+  useCloudInitialization({
+    authChecked,
+    authUserId: authUser?.id ?? null,
+    setCloudBootstrapUserId,
+    hasStartingLocalDraft,
+    startingCloudRevision,
+    currentCloudState,
+    applyCloudAppState,
+    setCloudStateRevision,
+    loadStored,
+    startingLocalVariableValuesByPrinter,
+    loadPrintersFromCloud,
+    loadCompanionAssetsFromCloud,
+    setPrivatePackages,
+    setPrivatePackageStatus,
+    setCloudStatus,
+    setRepoStatus,
+  });
 
   useDraftSync({
     scope: reviewScope,
@@ -641,173 +532,8 @@ export function useKlippeeApp(authSession: AuthSession) {
     onError: setRepoStatus,
   });
 
-  async function loadRepositoryHistory(
-    targetRepositoryId: string,
-    printerName: string,
-    workspaceRecord?: PrinterRecord,
-  ) {
-    const loadSequence = repositoryLoadSequenceRef.current + 1;
-    repositoryLoadSequenceRef.current = loadSequence;
-    const requestedPrinterId = workspaceRecord?.id ?? selectedPrinterIdRef.current;
-    const workspaceGeneration = getWorkspaceSnapshot().generation;
-    const authGeneration = printerCloudQueue.generation;
-    const authUserId = printerCloudQueue.authUserId;
-
-    function shouldDiscardLoad() {
-      if (
-        printerCloudQueue.generation !== authGeneration
-        || printerCloudQueue.authUserId !== authUserId
-      ) {
-        return true;
-      }
-      if (repositoryLoadSequenceRef.current !== loadSequence) {
-        return true;
-      }
-      if (requestedPrinterId && selectedPrinterIdRef.current !== requestedPrinterId) {
-        return true;
-      }
-      const currentRecord = requestedPrinterId
-        ? printersRef.current.find((candidate) => candidate.id === requestedPrinterId)
-        : null;
-      if (requestedPrinterId && (!currentRecord || currentRecord.repositoryId !== targetRepositoryId)) {
-        return true;
-      }
-      if (getWorkspaceSnapshot().generation !== workspaceGeneration) {
-        setRepoStatus("Kept newer local workspace changes");
-        return true;
-      }
-      return false;
-    }
-
-    function reportRepositoryLoadStatus(status: string) {
-      if (
-        repositoryLoadSequenceRef.current === loadSequence
-        && printerCloudQueue.generation === authGeneration
-        && printerCloudQueue.authUserId === authUserId
-        && getWorkspaceSnapshot().generation === workspaceGeneration
-        && (!requestedPrinterId || selectedPrinterIdRef.current === requestedPrinterId)
-      ) {
-        setRepoStatus(status);
-      }
-    }
-
-    const result = await cloudFetch(
-      `/api/repos/${targetRepositoryId}/versions?format=content-addressed`,
-      {
-        onStatus: reportRepositoryLoadStatus,
-        validate: verifyRepositoryVersionsResponse,
-        messages: {
-          pending: "Loading cloud config history",
-          fail: "Cloud config history load failed",
-          error: "Cloud config history unavailable",
-        },
-      },
-    );
-    if (!result.ok || !result.data) {
-      return;
-    }
-    if (shouldDiscardLoad()) {
-      return;
-    }
-    const responseData = result.data;
-
-    const cloudVersions = sortCloudVersions(responseData.versions);
-    const latestCloudFiles = cloudVersions[cloudVersions.length - 1]?.files ?? [];
-    const activeWorkspaceRecord = requestedPrinterId
-      ? printersRef.current.find((candidate) => candidate.id === requestedPrinterId) ?? workspaceRecord
-      : workspaceRecord;
-    const useLiveWorkspace = Boolean(
-      requestedPrinterId
-      && selectedPrinterIdRef.current === requestedPrinterId
-      && getWorkspaceSnapshot().ownerPrinterId === requestedPrinterId,
-    );
-    const desiredConfiguration = responseData.desired;
-    const desiredDraft = desiredConfiguration?.pending ? desiredConfiguration : null;
-    const localStructuralFiles = useLiveWorkspace
-      ? getWorkspaceSnapshot().workspaceDraftFiles
-      : activeWorkspaceRecord?.workspaceDraftFiles ?? null;
-    const localDrafts = useLiveWorkspace
-      ? getWorkspaceSnapshot().workspaceDrafts
-      : activeWorkspaceRecord?.workspaceDrafts ?? {};
-    const hasLocalWorkspace = hasLocalWorkspaceDraft(localStructuralFiles, localDrafts);
-    const cachedLocalBaseFiles = activeWorkspaceRecord?.workspaceBaseFiles
-      ?? (desiredConfiguration && activeWorkspaceRecord?.workspaceBaseRevision === desiredConfiguration.revision
-        ? desiredConfiguration.files : useLiveWorkspace && selectedPrinter?.id === requestedPrinterId
-          ? latestVersion?.files : activeWorkspaceRecord?.history?.[activeWorkspaceRecord.history.length - 1]?.files);
-    const localBaseFiles = cachedLocalBaseFiles ?? latestCloudFiles;
-    const localEffectiveFiles = effectiveLocalWorkspaceFiles(
-      localStructuralFiles,
-      localDrafts,
-      localBaseFiles,
-    );
-    const [latestRevision, localRevision, localBaseRevision] = await Promise.all([
-      cloudVersions.length > 0 ? repositoryFilesRevision(latestCloudFiles) : Promise.resolve(null),
-      hasLocalWorkspace ? repositoryFilesRevision(localEffectiveFiles) : Promise.resolve(null),
-      activeWorkspaceRecord?.workspaceBaseRevision === undefined && hasLocalWorkspace
-        ? cachedLocalBaseFiles ? repositoryFilesRevision(cachedLocalBaseFiles) : Promise.resolve(null)
-        : Promise.resolve(activeWorkspaceRecord?.workspaceBaseRevision),
-    ]);
-    if (shouldDiscardLoad()) {
-      return;
-    }
-
-    if (syncConflict && activeRepositoryId === targetRepositoryId && selectedPrinter?.id === requestedPrinterId
-      && hasLocalWorkspace && localRevision !== desiredConfiguration?.revision) {
-      setRepoStatus("Local edits preserved. Review the draft conflict before reloading this workspace.");
-      return;
-    }
-
-    const reconciled = reconcileRepositoryWorkspace({
-      cloudVersions,
-      desired: desiredConfiguration,
-      localBaseRevision,
-      localDrafts,
-      localBaseFiles,
-      localStructuralFiles,
-      latestRevision,
-      localRevision,
-      preferredPath: useLiveWorkspace
-        ? getWorkspaceSnapshot().workspaceFilePath
-        : activeWorkspaceRecord?.workspaceFilePath ?? "printer.cfg",
-    });
-    const nextHistory = reconciled.history;
-
-    updatePrinterState((current) => ({
-      ...current,
-      latestVersionId: nextHistory[nextHistory.length - 1]?.id ?? 0,
-      name: printerName,
-    }));
-    commitWorkspaceState({
-      workspaceContent: reconciled.content,
-      workspaceDraftFiles: reconciled.draftFiles,
-      workspaceDrafts: reconciled.drafts,
-      workspaceFilePath: reconciled.filePath,
-      history: nextHistory,
-      ownerPrinterId: requestedPrinterId,
-    });
-    // The reload established a fresh baseline, so a prior 409 draft conflict
-    // no longer applies and auto-staging may resume.
-    if (!syncConflict || localRevision === desiredConfiguration?.revision) clearSyncConflict();
-    if (requestedPrinterId) {
-      updatePrinterLocally(requestedPrinterId, (candidate) => ({
-        ...candidate,
-        workspaceBaseRevision: reconciled.workspaceBaseRevision,
-        workspaceBaseFiles: desiredConfiguration && reconciled.workspaceBaseRevision === desiredConfiguration.revision
-          ? desiredConfiguration.files : reconciled.workspaceBaseRevision === latestRevision
-            ? latestCloudFiles : reconciled.workspaceBaseRevision === localBaseRevision && cachedLocalBaseFiles
-              ? cachedLocalBaseFiles : candidate.workspaceBaseFiles,
-        workspaceDraftFiles: reconciled.draftFiles,
-        workspaceDrafts: reconciled.drafts,
-        workspaceFilePath: reconciled.filePath,
-      }));
-    }
-    setRepoStatus(desiredDraft
-      ? nextHistory.length > 0
-        ? `Loaded ${nextHistory.length} cloud version${nextHistory.length === 1 ? "" : "s"} and current desired draft`
-        : "Loaded current desired draft; no applied versions yet"
-      : nextHistory.length > 0
-        ? `Loaded ${nextHistory.length} cloud version${nextHistory.length === 1 ? "" : "s"}`
-        : "Cloud repo has no versions yet");
+  function loadRepositoryHistory(...args: Parameters<typeof historyLoader>) {
+    return historyLoader(...args);
   }
 
   async function loadActiveRepositoryHistory() {
@@ -1049,7 +775,6 @@ export function useKlippeeApp(authSession: AuthSession) {
     publishStatus,
     privatePackages,
     buildStatus,
-    packageDraft,
     pendingWorkspaceFiles,
     editingCompanionAssetId,
     linkedCompanionAssets,

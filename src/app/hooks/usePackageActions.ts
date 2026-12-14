@@ -18,7 +18,6 @@ type PackageActionsOptions = {
   selectedPrinter: PrinterRecord | null;
   setBuildStatus: (status: string) => void;
   setCatalogStatus: (status: string) => void;
-  setPackageDraft: Dispatch<SetStateAction<PackageDraft>>;
   setPrivatePackageStatus: (status: string) => void;
   setPrivatePackages: Dispatch<SetStateAction<ConfigPackage[]>>;
   setPublishStatus: (status: string) => void;
@@ -37,7 +36,6 @@ export function usePackageActions({
   selectedPrinter,
   setBuildStatus,
   setCatalogStatus,
-  setPackageDraft,
   setPrivatePackageStatus,
   setPrivatePackages,
   setPublishStatus,
@@ -204,7 +202,6 @@ export function usePackageActions({
       setPublishStatus("Resolve blocking findings in the applied configuration before publishing");
       return null;
     }
-    setPackageDraft(draft);
 
     const deterministicId = `printer-${selectedPrinter.id}-workspace`;
     const existingPackage = privatePackages.find((candidate) => candidate.id === deterministicId)

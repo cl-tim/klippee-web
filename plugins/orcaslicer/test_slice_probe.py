@@ -23,6 +23,18 @@ class SliceProbeTests(unittest.TestCase):
     def test_commands_and_consumption_match_selected_slot(self):
         self.assertTrue(all(self.evidence(self.text())["checks"].values()))
 
+    def test_rendered_start_macro_supplies_the_initial_target_only(self):
+        text = self.text().replace("M104 S220", "M104 S0\nPRINT_START BED=55 HOTEND=220.0 ; startup")
+        result = self.evidence(text)
+        self.assertTrue(all(result["checks"].values()))
+        self.assertEqual(result["initial_nozzle_source"], "PRINT_START")
+        self.assertEqual(result["initial_nozzle_target_c"], 220)
+        self.assertEqual(result["nozzle_commands_c"], [221])
+        for invalid in ("HOTEND=215", "HOTEND={unresolved}", "OTHER_HOTEND=220", "; HOTEND=220"):
+            with self.subTest(invalid=invalid):
+                wrong = text.replace("HOTEND=220.0", invalid).replace("M104 S221", "M104 S220")
+                self.assertFalse(self.evidence(wrong)["checks"]["initial_nozzle_command"])
+
     def test_detects_slot_fallback_even_with_correct_temperatures(self):
         text = self.text().replace("0, 0, 10, 0", "10, 0, 0, 0")
         self.assertFalse(self.evidence(text)["checks"]["only_requested_slot_extrudes"])

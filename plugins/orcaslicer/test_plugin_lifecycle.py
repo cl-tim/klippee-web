@@ -9,7 +9,7 @@ from threading import Thread
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from test_preset_spike import fixture
 
@@ -18,6 +18,7 @@ def bridge_module():
     bundle = fixture()
     fake = SimpleNamespace(pages=SimpleNamespace(PagesPluginCapabilityBase=object),
                            plugin=lambda cls: cls, base=object,
+                           request_permissions=Mock(), register_capability=Mock(),
                            host=SimpleNamespace(preset_bundle=lambda: bundle,
                                                 app_info=lambda: {"version": "2.5.2", "build": "test"}))
     spec = importlib.util.spec_from_file_location("lifecycle_bridge_test", Path(__file__).with_name("klippee_plugin.py"))
@@ -31,6 +32,36 @@ def bridge_module():
 
 
 class LifecycleTests(unittest.TestCase):
+    def test_registration_declares_permissions_without_calling_ui_only_app_info(self):
+        module, _, _ = bridge_module()
+        calls = []
+        module.orca.host.app_info = Mock(side_effect=RuntimeError("app_info() must be called from the UI thread"))
+        module.orca.request_permissions.side_effect = lambda **kwargs: calls.append(("permissions", kwargs))
+        module.orca.register_capability.side_effect = lambda capability: calls.append(("capability", capability))
+        module.KlippeePlugin().register_capabilities()
+        module.orca.host.app_info.assert_not_called()
+        module.orca.request_permissions.assert_called_once_with(
+            threading=True, network=["https://klippee.xyz"])
+        self.assertEqual(calls[0], ("permissions", {"threading": True, "network": ["https://klippee.xyz"]}))
+        self.assertEqual(calls[-1], ("capability", module.KlippeeCapture))
+
+    def test_alpha_permission_api_keyword_error_is_ignored_but_other_errors_propagate(self):
+        module, _, _ = bridge_module()
+        for error in [
+            "request_permissions() got an unexpected keyword argument 'threading'",
+            "request_permissions() takes no keyword arguments",
+            "incompatible function arguments: threading=True, network=[]",
+        ]:
+            with self.subTest(error=error):
+                module.orca.request_permissions.side_effect = TypeError(error)
+                module.KlippeePlugin().register_capabilities()
+        module.orca.request_permissions.side_effect = TypeError("permission declaration failed internally")
+        with self.assertRaisesRegex(TypeError, "failed internally"):
+            module.KlippeePlugin().register_capabilities()
+        module.orca.request_permissions.side_effect = PermissionError("permission prompt failed")
+        with self.assertRaisesRegex(PermissionError, "prompt failed"):
+            module.KlippeePlugin().register_capabilities()
+
     def test_denied_native_network_audit_prevents_worker_and_request(self):
         module, page, _ = bridge_module()
         with patch("sys.audit", side_effect=PermissionError("denied")) as audit, patch.object(module, "Thread") as worker:
@@ -47,6 +78,7 @@ class LifecycleTests(unittest.TestCase):
         path = "/api/orca/restore/library"
         cases = [
             ("2.5.0-alpha", "https://klippee.xyz", "https://klippee.xyz" + path),
+            ("2.5.0-rc", "https://Klippee.Example:9443", "https://klippee.example"),
             ("2.5.2", "https://Klippee.Example:9443", "https://klippee.example"),
             ("2.5.2", "http://[::1]:8787", "http://[::1]"),
         ]

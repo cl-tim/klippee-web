@@ -154,7 +154,7 @@ def make_request(origin, token, path, payload):
         raise ValueError("Profile library is too large (maximum 8 MB)." if limit > MAX_BYTES else "Setup is too large (maximum 512 KB).")
     return Request(origin + path, data=body, method="POST", headers={
         "Authorization": "Bearer " + token, "Content-Type": "application/json", "Accept": "application/json",
-        "User-Agent": "Klippee-OrcaSlicer/1.7.1 (+https://klippee.xyz)",
+        "User-Agent": "Klippee-OrcaSlicer/1.7.2 (+https://klippee.xyz)",
     })
 
 
@@ -212,6 +212,21 @@ def send_request(request, lease=None):
 
 def request_json(origin, token, path, payload):
     return send_request(make_request(origin, token, path, payload))
+
+
+def declare_host_permissions():
+    """Use RC+ permission keywords while allowing alpha's fs_read-only API."""
+    try:
+        orca.request_permissions(threading=True, network=["https://klippee.xyz"])
+    except TypeError as error:
+        detail = str(error).lower()
+        unsupported = (
+            ("unexpected keyword argument" in detail and any(name in detail for name in ("threading", "network")))
+            or "takes no keyword arguments" in detail
+            or ("incompatible function arguments" in detail and "threading" in detail and "network" in detail)
+        )
+        if not unsupported:
+            raise
 
 
 def selection_summary(snapshot):
@@ -361,7 +376,7 @@ if orca is not None:
         def start_request(self, origin, token, path, payload, command):
             request = make_request(origin, token, path, payload)
             # Ask inline, before starting the worker. Orca 2.5.0-alpha needs an
-            # exact URL gate. Later hosts audit the worker too and recognize a
+            # exact URL gate. RC+ hosts audit the worker too and recognize a
             # scheme://host grant for both HTTP and its underlying sockets.
             target = request.full_url
             if not orca.host.app_info()["version"].startswith("2.5.0-alpha"):
@@ -641,4 +656,8 @@ if orca is not None:
     @orca.plugin
     class KlippeePlugin(orca.base):
         def register_capabilities(self):
+            # Orca 2.5.0-rc+ asks on first install and reuses existing grants.
+            # Alpha rejects these keywords; this production host grant does not
+            # cover self-hosted origins, which retain the runtime audit gate.
+            declare_host_permissions()
             orca.register_capability(KlippeeCapture)

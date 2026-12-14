@@ -147,7 +147,7 @@ export function OrcaConnectionPanel({ onOpenPresetEditor }: { onOpenPresetEditor
       <Text size="sm">{grant.mode === "restore" ? "The code expires in 10 minutes. After connecting, turn on Allow backups for this installation here." : "The code expires in 10 minutes."}</Text>
     </Stack></Paper>}
     <details><summary>Plugin installation and help</summary><Stack gap="xs" mt="sm">
-      <Text size="sm">In OrcaSlicer 2.5.2, install Klippee 1.7.1 from the Plugins manager and enable it.</Text>
+      <Text size="sm">In OrcaSlicer 2.5.3, install Klippee 1.7.2 from the Plugins manager and enable it.</Text>
       <Button component="a" href="/install/klippee_orca.py" download variant="default">Download Orca plugin</Button>
       <Button variant="subtle" disabled={!authUser || busy || !!grant} onClick={() => void connect("library")}>Get a one-use backup code</Button>
     </Stack></details>

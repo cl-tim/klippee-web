@@ -1,8 +1,8 @@
 # Klippee for OrcaSlicer
 
 Edit your presets in OrcaSlicer and use Klippee for backup and recovery.
-Install [Klippee 1.7.1](https://klippee.xyz/install/klippee_orca.py) through
-the Plugins manager in OrcaSlicer 2.5.2.
+Install [Klippee 1.7.2](https://klippee.xyz/install/klippee_orca.py) through
+the Plugins manager in OrcaSlicer 2.5.3.
 
 ## Connect once
 
@@ -69,15 +69,16 @@ to 8 MB and 768 ancestry nodes for libraries, 512 KB for individual setups.
 Library nodes are stored separately to stay within D1 row limits. Imports use a
 single transactional batch, so failures cannot leave a partially replaced library.
 
-Grant Orca's requested preset-file, network and background-thread permissions
-when using the plugin. Capture runs on Orca's UI thread and HTTP runs in a
-background thread.
+When you enable the plugin, OrcaSlicer asks for any missing permissions to
+contact `https://klippee.xyz` and run background threads. Capture runs on
+Orca's UI thread and HTTP runs in a background thread. Orca may also ask
+for permission to access preset files.
 Changes to profiles or the current setup after review require a fresh review.
 Connection/account fields are excluded; custom G-code is included. No models or
 printer actions are sent.
 
-When first connecting, Orca asks for network access to the site named in the
-code, including a self-hosted site. On OrcaSlicer 2.5.2 the grant covers that
+When you first connect to a self-hosted site, Orca asks separately for
+network access to that site. On OrcaSlicer 2.5.3 the grant covers that
 host's paths and ports. Klippee sends requests only to the original site and
 port from the code, using direct connections with redirects disabled. Orca may
 ask again after a plugin update. Review or revoke site access under

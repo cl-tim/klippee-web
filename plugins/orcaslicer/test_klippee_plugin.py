@@ -9,6 +9,7 @@ import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
+from urllib.error import URLError
 
 from capture_core import capture
 from klippee_plugin import NoRedirect, parse_connection, sanitize_capture, request_json
@@ -72,10 +73,17 @@ class PluginTests(unittest.TestCase):
         request = opener.open.call_args.args[0]
         self.assertEqual(request.full_url, "https://klippee.xyz/api/orca/capture/context")
         self.assertEqual(request.get_header("Authorization"), "Bearer private-code")
-        self.assertEqual(request.get_header("User-agent"), "Klippee-OrcaSlicer/1.7.1 (+https://klippee.xyz)")
+        self.assertEqual(request.get_header("User-agent"), "Klippee-OrcaSlicer/1.7.2 (+https://klippee.xyz)")
         self.assertEqual(opener.open.call_args.kwargs["timeout"], 12)
         with self.assertRaisesRegex(ValueError, "redirected"):
             NoRedirect().redirect_request(request, None, 302, "Found", {}, "https://other.test")
+
+    def test_worker_permission_denial_reports_permissions_instead_of_network_outage(self):
+        opener = MagicMock()
+        opener.open.side_effect = URLError(PermissionError("network denied"))
+        with patch("klippee_plugin.build_opener", return_value=opener):
+            with self.assertRaisesRegex(ValueError, "Orca blocked network access"):
+                request_json("https://custom.example", "test-token", "/api/orca/library", {})
 
     def test_bridge_captures_on_review_and_rejects_changes_before_save(self):
         fake = SimpleNamespace(pages=SimpleNamespace(PagesPluginCapabilityBase=object),

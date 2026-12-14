@@ -33,6 +33,21 @@ def gcode_config(text):
     return dict(re.findall(r"^; ([a-zA-Z0-9_]+) = (.*)$", text, re.MULTILINE))
 
 
+def initial_nozzle_target(text):
+    """Read the first requested target, without inferring what printer macros execute."""
+    for line in text.splitlines():
+        command = line.partition(";")[0].strip().upper()
+        if re.match(r"^PRINT_START\b", command):
+            target = re.search(r"\sHOTEND=(\d+(?:\.\d+)?)(?=\s|$)", command)
+            return "PRINT_START", float(target[1]) if target else None
+        target = re.match(r"^(M10[49])\s+S(\d+(?:\.\d+)?)(?=\s|$)", command)
+        if target and float(target[2]) > 0:
+            return target[1], float(target[2])
+        if re.match(r"^G[01]\s+.*\bE[-.\d]", command):
+            break
+    return None, None
+
+
 def toolpath_evidence(text, slot, filaments, process, bed_key):
     """Check actual commands and per-slot consumption as well as config comments."""
     usage = re.search(r"^; filament used \[mm\] = (.+)$", text, re.MULTILINE)
@@ -41,10 +56,11 @@ def toolpath_evidence(text, slot, filaments, process, bed_key):
     bed = [float(value) for value in re.findall(r"^M1[49]0\s+S([\d.]+)", text, re.MULTILINE) if float(value) > 0]
     heights = [float(value) for value in re.findall(r"^;\s*(?:Z:|Z_HEIGHT:)\s*([\d.]+)", text, re.MULTILINE)]
     filament = filaments[slot]
+    initial_source, initial_target = initial_nozzle_target(text)
     checks = {
         "only_requested_slot_extrudes": len(used) == len(filaments) and used[slot] > 0
             and all(value == 0 for index, value in enumerate(used) if index != slot),
-        "initial_nozzle_command": bool(nozzle) and nozzle[0] == float(filament["nozzle_temperature_initial_layer"]),
+        "initial_nozzle_command": initial_target == float(filament["nozzle_temperature_initial_layer"]),
         "normal_nozzle_command": float(filament["nozzle_temperature"]) in nozzle,
         "initial_bed_command": bool(bed) and bed[0] == float(filament[bed_key + "_initial_layer"]),
         "normal_bed_command": float(filament[bed_key]) in bed,
@@ -54,6 +70,7 @@ def toolpath_evidence(text, slot, filaments, process, bed_key):
         "extrusion_moves_present": bool(re.search(r"^G1\s+[^;\n]*[XY][^;\n]*\sE[\d.]+", text, re.MULTILINE)),
     }
     return {"checks": checks, "filament_used_mm": used, "nozzle_commands_c": nozzle,
+            "initial_nozzle_source": initial_source, "initial_nozzle_target_c": initial_target,
             "bed_commands_c": bed, "layers": len(heights),
             "layer_height_mm": float(process["layer_height"]),
             "initial_layer_height_mm": float(process["initial_layer_print_height"])}

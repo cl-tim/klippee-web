@@ -91,12 +91,12 @@ export function ThermalView({ analysis, sessions }: { analysis: KlippyLogAnalysi
   };
   return <div className="diagnostics-view thermal-diagnostics">
     <div className="thermal-toolbar">
-      <label>
+      {charts.length > 1 && <label>
         Temperature session
         <DiagnosticSelect aria-label="Select temperature session" onChange={(event) => selectSession(event.target.value)} value={selected.key}>
           {charts.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
         </DiagnosticSelect>
-      </label>
+      </label>}
       <div className="thermal-line-legend" aria-label="Line style legend"><span className="actual">Measured</span><span className="target">Setpoint</span></div>
     </div>
     <div className="thermal-chart-panel">

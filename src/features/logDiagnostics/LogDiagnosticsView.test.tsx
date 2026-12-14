@@ -229,8 +229,12 @@ describe("LogDiagnosticsView", () => {
 
     await userEvent.click(screen.getByRole("tab", { name: "Thermals" }));
     const temperatureSession = screen.getByRole("combobox", { name: "Select temperature session" });
+    expect(Array.from((temperatureSession as HTMLSelectElement).options, (option) => option.value)).toContain("1");
+    expect(Array.from((temperatureSession as HTMLSelectElement).options, (option) => option.value)).toContain("bundle-temperature-history");
     await userEvent.selectOptions(temperatureSession, "bundle-temperature-history");
     expect(screen.getByRole("group", { name: /Moonraker capture.*recent 1-second history/i })).toBeInTheDocument();
+    await userEvent.selectOptions(temperatureSession, "1");
+    expect(screen.getByRole("group", { name: /Session 1.*all measured temperatures/i })).toBeInTheDocument();
   });
 
   it("requires explicit consent before submitting a compressed improvement sample", async () => {
@@ -302,6 +306,7 @@ describe("LogDiagnosticsView", () => {
     await userEvent.upload(input!, log);
     await userEvent.click(await screen.findByRole("tab", { name: "Thermals" }));
 
+    expect(screen.queryByRole("combobox", { name: "Select temperature session" })).not.toBeInTheDocument();
     expect(screen.getByRole("group", { name: /all measured temperatures and setpoints/i })).toBeInTheDocument();
     expect(container.querySelectorAll('[data-series-kind="measured"]')).toHaveLength(6);
     expect(container.querySelectorAll('[data-series-kind="setpoint"]')).toHaveLength(3);
@@ -336,6 +341,24 @@ describe("LogDiagnosticsView", () => {
 
     await userEvent.click(chamberProbeLine!);
     expect(container.querySelector('[data-sensor="chamber_probe"]')).toBeNull();
+  });
+
+  it("offers a temperature source selector when combined sessions both contain telemetry", async () => {
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => window.setTimeout(() => callback(0), 0));
+    const { container } = renderWithUi(<LogDiagnosticsView />);
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]');
+    const first = new File([["Start printer at Thu Jul 23 10:00:00 2026 (1 2)", "Stats 1.0: heater_bed: target=60 temp=55"].join("\n")], "first.log", { type: "text/plain" });
+    const second = new File([["Start printer at Thu Jul 23 11:00:00 2026 (3 4)", "Stats 1.0: extruder: target=220 temp=210"].join("\n")], "second.log", { type: "text/plain" });
+
+    await userEvent.upload(input!, [first, second]);
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Select diagnostic session" }), "all");
+    await userEvent.click(await screen.findByRole("tab", { name: "Thermals" }));
+
+    const selector = screen.getByRole("combobox", { name: "Select temperature session" }) as HTMLSelectElement;
+    expect(Array.from(selector.options, (option) => option.value)).toEqual(["1", "2"]);
+    await userEvent.selectOptions(selector, "1");
+    expect(screen.getByRole("heading", { name: /Session 1/ })).toBeInTheDocument();
+    expect(container.querySelector('[data-sensor="heater_bed"][data-series-kind="measured"]')).not.toBeNull();
   });
 
   it("shows correlated virtual SD outcomes and progress", async () => {

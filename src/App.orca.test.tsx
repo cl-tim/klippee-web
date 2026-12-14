@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -120,7 +120,12 @@ describe("App Orca workspace", () => {
     // Create a filament preset. The dynamic editor mounts (search box present)
     // even for a fresh, field-less preset.
     await userEvent.click(await screen.findByRole("button", { name: "New filament" }));
+    expect(screen.getByLabelText("Preset name")).toBeRequired();
+    expect(screen.getByRole("button", { name: "Save preset" })).toBeDisabled();
+    expect(screen.getByLabelText("Preset name")).toHaveAccessibleDescription(/Enter a preset name to enable saving/);
     await userEvent.type(screen.getByLabelText("Preset name"), "PLA fast profile");
+    expect(screen.getByRole("button", { name: "Save preset" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save preset" })).toHaveAccessibleDescription(/ready to save/i);
     expect(screen.getByLabelText("Search preset settings")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Save preset" }));
     expect(await screen.findByRole("button", { name: /PLA fast profile/ })).toBeInTheDocument();
@@ -128,8 +133,20 @@ describe("App Orca workspace", () => {
     // Create a printer preset in the SAME workspace, then link it to the package.
     await userEvent.click(screen.getByRole("button", { name: "New printer" }));
     await userEvent.type(screen.getByLabelText("Preset name"), "Orca Bench printer");
+    expect(screen.getByRole("button", { name: "Save preset" })).toBeEnabled();
+    await userEvent.click(screen.getByText("Raw preset JSON"));
+    fireEvent.change(screen.getByLabelText("Raw preset JSON"), { target: { value: "not json" } });
+    expect(screen.getByRole("button", { name: "Save preset" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save preset" })).toHaveAccessibleDescription(/Fix the preset JSON/);
+    fireEvent.change(screen.getByLabelText("Raw preset JSON"), { target: { value: '{"type":"machine","name":""}' } });
+    expect(screen.getByRole("button", { name: "Save preset" })).toBeEnabled();
     await userEvent.click(screen.getByRole("button", { name: "Save preset" }));
     expect(await screen.findByRole("button", { name: /Orca Bench printer/ })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "New process" }));
+    expect(screen.getByRole("button", { name: "Save preset" })).toBeDisabled();
+    await userEvent.type(screen.getByLabelText("Preset name"), "Quality process");
+    expect(screen.getByRole("button", { name: "Save preset" })).toBeEnabled();
 
     // Both presets live in the one workspace, grouped by type.
     expect(screen.getByRole("button", { name: /PLA fast profile/ })).toBeInTheDocument();

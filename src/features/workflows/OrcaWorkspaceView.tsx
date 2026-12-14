@@ -120,8 +120,15 @@ function OrcaWorkspace() {
 
   const draftPreset = useMemo(() => parseOrcaPreset(companionAssetDraft.content), [companionAssetDraft.content]);
   const isEditing = editingCompanionAssetId !== null;
-  const canSave = companionAssetDraft.title.trim().length > 0 && draftPreset !== null
-    && ["machine", "filament", "process"].includes(companionAssetDraft.kind);
+  const saveBlockReason = !draftPreset
+    ? "Fix the preset JSON so it contains a recognized OrcaSlicer preset to enable saving."
+    : !companionAssetDraft.title.trim()
+      ? "Enter a preset name to enable saving."
+      : !["machine", "filament", "process"].includes(companionAssetDraft.kind)
+        ? "Choose a supported preset type to enable saving."
+        : "";
+  const canSave = saveBlockReason === "";
+  const saveHelp = saveBlockReason || "Preset is ready to save.";
 
   const model = useMemo(
     () => (draftPreset ? buildEditorModel(draftPreset.json, draftPreset.type) : null),
@@ -312,6 +319,10 @@ function OrcaWorkspace() {
             <label className="field">
               <span>Preset name</span>
               <WorkflowInput
+                aria-label="Preset name"
+                description={`Required. ${saveHelp}`}
+                id="orca-preset-name"
+                required
                 onChange={(event) => {
                   updateCompanionAssetDraft("title", event.target.value);
                   updateCompanionAssetDraft("content", withPresetName(companionAssetDraft.content, event.target.value));
@@ -340,7 +351,7 @@ function OrcaWorkspace() {
           </div>
 
           <div className="profile-edit-actions">
-            <WorkflowButton className="primary-action" disabled={!canSave || deleting} onClick={saveCompanionAsset} type="button">
+            <WorkflowButton aria-describedby="orca-preset-name-description" className="primary-action" disabled={!canSave || deleting} onClick={saveCompanionAsset} type="button">
               <Save size={16} />
               <span>{isEditing ? "Update preset" : "Save preset"}</span>
             </WorkflowButton>

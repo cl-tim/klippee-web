@@ -60,17 +60,20 @@ async function loadFont(url: string) {
   return new Uint8Array(await response.arrayBuffer());
 }
 
-function repairStlFacets(stl: Uint8Array): Uint8Array {
+function repairStlFacets(stl: Uint8Array) {
   const headerSize = 84;
   const facetSize = 50;
   const view = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
   const count = view.getUint32(80, true);
-  if (stl.byteLength !== headerSize + count * facetSize) return stl;
+  if (stl.byteLength !== headerSize + count * facetSize) return { stl };
 
   // Float32 conversion can collapse vertices or leave oppositely wound slivers
   // at shared surfaces. Remove exact collapses and exact cancelling pairs.
   const slivers = new Map<string, number>();
   const cancelled = new Set<number>();
+  // Measure the outside dimensions while the facet coordinates are already in memory.
+  let minX = Infinity, minY = Infinity, minZ = Infinity;
+  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
   let end = headerSize;
   for (let facet = headerSize; facet < stl.byteLength; facet += facetSize) {
     const a = facet + 12;
@@ -107,6 +110,12 @@ function repairStlFacets(stl: Uint8Array): Uint8Array {
       }
       slivers.set(`${p}|${q}|${r}`, end);
     }
+    minX = Math.min(minX, ax, bx, cx);
+    minY = Math.min(minY, ay, by, cy);
+    minZ = Math.min(minZ, az, bz, cz);
+    maxX = Math.max(maxX, ax, bx, cx);
+    maxY = Math.max(maxY, ay, by, cy);
+    maxZ = Math.max(maxZ, az, bz, cz);
     if (end !== facet) stl.copyWithin(end, facet, facet + facetSize);
     end += facetSize;
   }
@@ -120,7 +129,10 @@ function repairStlFacets(stl: Uint8Array): Uint8Array {
     }
   }
   view.setUint32(80, (end - headerSize) / facetSize, true);
-  return stl.subarray(0, end);
+  return {
+    stl: stl.subarray(0, end),
+    dimensions: { width: maxX - minX, depth: maxY - minY, height: maxZ - minZ },
+  };
 }
 
 async function render(request: ScadRequest) {
@@ -166,9 +178,9 @@ async function render(request: ScadRequest) {
     if (request.mode === "csg") return { csg: fs.readFile(output, { encoding: "utf8" }) };
     const bytes = fs.readFile(output, { encoding: "binary" });
     if (bytes.byteLength > 64 * 1024 * 1024) throw new Error("The OpenSCAD STL exceeds 64 MiB.");
-    const stl = request.repairStlFacets && bytes.byteLength > 84 ? repairStlFacets(bytes) : bytes;
+    const { stl, dimensions } = request.repairStlFacets && bytes.byteLength > 84 ? repairStlFacets(bytes) : { stl: bytes };
     if (stl.byteLength <= 84) throw new Error("OpenSCAD produced an empty STL.");
-    return { buffer: Uint8Array.from(stl).buffer, duration: performance.now() - started };
+    return { buffer: Uint8Array.from(stl).buffer, dimensions, duration: performance.now() - started };
   } catch (error) {
     const detail = messages.filter((line) => /error|warning/u.test(line.toLowerCase())).slice(0, 5).join("\n");
     const failure = new Error(detail || (error instanceof Error ? error.message : "OpenSCAD could not produce output."));

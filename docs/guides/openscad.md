@@ -28,6 +28,18 @@ CAD generation runs in browser workers. The first operation loads the engine
 from Klippee. The focused editors remember the selected component and its
 parameter values in that browser.
 
+### Gridfinity bins
+
+**Overall size (mm)** shows the finished outside width (X), depth (Y) and
+height (Z), including the base and any stacking lip. Bins and Lite Bins update
+the measurements when the preview finishes. Labelled Bins uses the current
+layout, so you can check the fit while editing the plan.
+
+Choose **Scooped floor → Both ends** to curve the floor up the front and
+back walls of each compartment. Short compartments use smaller curves to
+keep a flat area in the middle. Bins and Labelled Bins default to **Front**.
+Lite Bins defaults to **None**. Bins and Lite Bins also let you turn scoops off.
+
 ## Advanced OpenSCAD Workspace
 
 The unlisted `/openscad-studio` route retains the general-purpose workspace for

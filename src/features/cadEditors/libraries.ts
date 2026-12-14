@@ -159,7 +159,7 @@ function baseDivisions(size: number, divisions: ParameterValue): number {
 function gridfinityBinParameters(values: Record<string, ParameterValue>, lite = false): Record<string, CadRenderParameter> {
   const {
     length, div_base_x, div_base_y, gridx, gridy, gridz_define,
-    style_hole, style_tab, lip_style, enable_scoop, ...settings
+    style_hole, style_tab, lip_style, scoop_position, ...settings
   } = values;
   const holeStyle = upstreamIndex(GRIDFINITY_BIN_HOLES, style_hole);
   const heightMode = upstreamIndex(GRIDFINITY_HEIGHT_MODES, gridz_define);
@@ -183,7 +183,9 @@ function gridfinityBinParameters(values: Record<string, ParameterValue>, lite = 
     magnet_holes: holeStyle > 0,
     screw_holes: holeStyle > 1,
     printable_hole_top: holeStyle === 3,
-    ...(lite ? { style_lip: includeLip ? 0 : 1, place_tab: 0 } : { include_lip: includeLip, scoop: enable_scoop ? 1 : 0 }),
+    scoop: scoop_position === "None" ? 0 : 1,
+    scoop_both_ends: scoop_position === "Both ends",
+    ...(lite ? { style_lip: includeLip ? 0 : 1, place_tab: 0 } : { include_lip: includeLip }),
   };
 }
 
@@ -203,6 +205,11 @@ const gridfinityWallField = number(
 );
 const gridfinityLipField = select("lip_style", "Stacking lip", "Construction", "Full", [...gridfinityLipStyles], gridfinityLipDescription);
 
+function gridfinityScoopField(initial: "Front" | "None") {
+  return select("scoop_position", "Scooped floor", "Compartments", initial, ["None", "Front", "Both ends"],
+    "Curve the floor up to the front wall or both end walls of each compartment.");
+}
+
 const gridfinityModels: CadComponentModel[] = [
   {
     accent: "#67d8bd",
@@ -217,7 +224,7 @@ const gridfinityModels: CadComponentModel[] = [
       number("divy", "Rows", "Compartments", 1, 1, 12, 1),
       select("style_tab", "Label tab", "Compartments", "Full", GRIDFINITY_TAB_STYLES,
         "Full spans the compartment. Auto places a shorter shelf based on its column."),
-      boolean("enable_scoop", "Scooped floor", "Compartments", true, "Adds the internal fillet that helps parts out."),
+      gridfinityScoopField("Front"),
       gridfinityLipField,
       gridfinityWallField,
       number("height_internal", "Internal height override", "Construction", 0, 0, 240, 0.5,
@@ -243,6 +250,7 @@ const gridfinityModels: CadComponentModel[] = [
       number("divy", "Rows", "Compartments", 2, 1, 12, 1),
       select("style_tab", "Label tab", "Compartments", GRIDFINITY_TAB_STYLES[1], GRIDFINITY_TAB_STYLES,
         "Choose where the label shelf sits, or select None."),
+      gridfinityScoopField("None"),
       gridfinityLipField,
       gridfinityWallField,
       ...gridfinityBaseFields(),

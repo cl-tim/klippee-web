@@ -11,6 +11,23 @@ function assertBinaryStl(stl) {
   assert.ok(triangles > 0 && stl.byteLength === 84 + 50 * triangles, "Expected a nonempty binary STL");
 }
 
+async function assertBinSize(page, stl) {
+  const view = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
+  const size = page.getByRole("group", { name: "Overall dimensions in millimetres" });
+  for (const [axis, label] of ["X", "Y", "Z"].entries()) {
+    let low = Infinity, high = -Infinity;
+    for (let facet = 84; facet < stl.byteLength; facet += 50) {
+      for (const offset of [12, 24, 36]) {
+        const value = view.getFloat32(facet + offset + 4 * axis, true);
+        low = Math.min(low, value);
+        high = Math.max(high, value);
+      }
+    }
+    const expected = `${label} ${Number((high - low).toFixed(2))}`;
+    assert.equal(await size.getByText(expected, { exact: true }).count(), 1, `Expected ${expected} in ${await size.innerText()}`);
+  }
+}
+
 function closedMeshVolume(stl) {
   assertBinaryStl(stl);
   const view = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
@@ -136,7 +153,7 @@ try {
     if (globalThis.location.pathname !== "/gridfinity") return;
     globalThis.Worker = class extends globalThis.Worker {
       postMessage(request, ...args) {
-        if (request.mainFile === "gridfinity-rebuilt-bins.scad" && request.mode === "preview") {
+        if (request.mode === "preview" && (request.repairStlFacets || request.kind === "gridfinity")) {
           this.addEventListener("message", ({ data }) => {
             if (data.result?.buffer) globalThis.gridfinityPreview = new Uint8Array(data.result.buffer);
           }, { once: true });
@@ -244,12 +261,25 @@ try {
   };
   const fullPreview = await previewStl();
   const fullExport = await exportStl();
+  await assertBinSize(page, fullExport);
   const fullPreviewVolume = closedMeshVolume(fullPreview);
   const fullExportVolume = closedMeshVolume(fullExport);
   assertFlushStackingLip(fullPreview);
   assertFlushStackingLip(fullExport);
   assertFullWidthLabelShelf(fullPreview);
   assertFullWidthLabelShelf(fullExport);
+  const scoops = page.getByRole("combobox", { name: "Scooped floor", exact: true });
+  assert.equal(await scoops.inputValue(), "Front");
+  await scoops.selectOption("Both ends");
+  await panelStatus.waitFor({ timeout: 60_000 });
+  const bothPreview = await previewStl();
+  const bothExport = await exportStl();
+  await assertBinSize(page, bothExport);
+  assert.ok(closedMeshVolume(bothPreview) > fullPreviewVolume + 100);
+  assert.ok(closedMeshVolume(bothExport) > fullExportVolume + 100);
+  assertFullWidthLabelShelf(bothExport);
+  assertFlushStackingLip(bothExport);
+  await scoops.selectOption("Front");
   await labelTab.selectOption("None");
   await panelStatus.waitFor({ timeout: 60_000 });
   assert.ok(fullPreviewVolume > closedMeshVolume(await previewStl()) + 100, "Full must add a label tab to the 2×1 preview");
@@ -258,22 +288,44 @@ try {
   console.log("ok - Gridfinity 2×1 preview and export have a full-width label shelf and a flush stacking lip");
 
   await page.getByRole("textbox", { name: "Z", exact: true }).fill("1.5");
+  await page.getByRole("textbox", { name: "X", exact: true }).fill("1.5");
+  await scoops.selectOption("Both ends");
   await panelStatus.waitFor({ timeout: 60_000 });
-  assert.ok(closedMeshVolume(await exportStl()) < fullExportVolume, "The shallow 1.5-unit bin must still export");
+  const shallow = await exportStl();
+  await assertBinSize(page, shallow);
+  assert.ok(closedMeshVolume(shallow) < fullExportVolume, "The shallow 1.5-unit bin must still export");
   await page.getByRole("button", { name: "Reset parameters", exact: true }).click();
 
   await page.getByRole("button", { name: "Lite Bins", exact: true }).click();
   await panelStatus.waitFor({ timeout: 60_000 });
-  assert.ok(closedMeshVolume(await exportStl()) > 0, "The default Lite Bin STL must enclose a volume");
-  console.log("ok - Gridfinity shallow Bins and default Lite Bins export closed meshes");
+  assert.equal(await scoops.inputValue(), "None");
+  const lite = await exportStl();
+  await assertBinSize(page, lite);
+  await scoops.selectOption("Both ends");
+  await panelStatus.waitFor({ timeout: 60_000 });
+  const liteBoth = await exportStl();
+  assert.ok(closedMeshVolume(liteBoth) > closedMeshVolume(lite) + 100);
+  await assertBinSize(page, liteBoth);
+  await page.getByRole("combobox", { name: "Z measured in" }).selectOption("Internal height (mm)");
+  await page.getByRole("textbox", { name: "Z", exact: true }).fill("21");
+  await page.getByRole("combobox", { name: "Stacking lip" }).selectOption("None");
+  await panelStatus.waitFor({ timeout: 60_000 });
+  const flatLite = await exportStl();
+  await assertBinSize(page, flatLite);
+  assert.ok(closedMeshVolume(flatLite) > 0);
+  console.log("ok - Gridfinity sizes match closed exports for shallow, fractional and multi-compartment bins with opposing scoops");
 
   await page.getByRole("button", { name: "Labelled Bins", exact: true }).click();
+  assert.equal(await scoops.inputValue(), "Front");
+  await scoops.selectOption("Both ends");
   await page.getByText("3D preview ready", { exact: true }).waitFor({ timeout: 120_000 });
   const download = page.waitForEvent("download", { timeout: 120_000 });
   await page.getByRole("button", { name: "Export with label inlay", exact: true }).click();
   const archive = unzipSync(await readFile(await (await download).path()));
   assert.deepEqual(Object.keys(archive), ["bin.stl", "labels.stl"]);
   Object.values(archive).forEach(assertBinaryStl);
+  await assertBinSize(page, archive["bin.stl"]);
+  assert.ok(closedMeshVolume(archive["bin.stl"]) > 0);
   await page.getByRole("link", { name: "Gridfinity Editor", exact: true }).click();
   await selectedBins.waitFor({ timeout: 60_000 });
   await page.getByRole("status").filter({ hasText: /^Preview ready/ }).waitFor({ timeout: 120_000 });

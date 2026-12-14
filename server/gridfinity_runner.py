@@ -96,18 +96,20 @@ def rim_cutouts(layout):
     )
 
 
-def scoop_cutout(cell: Compartment, top, geometry: BinGeometry):
+def scoop_cutout(cell: Compartment, top, geometry: BinGeometry, scoop_position: str):
     floor = top - cell.storage_depth
     void = cad.Solid.make_box(cell.width, cell.depth, cell.storage_depth, cad.Plane(origin=(cell.x, cell.y, floor)))
 
     def floor_edge(shape, y):
         return [edge for edge in shape.edges() if abs(edge.center().Y - y) < 1e-6 and abs(edge.center().Z - floor) < 1e-6]
 
-    # Keep an upright front wall and leave flat floor even in short compartments.
-    scoop = min(geometry.scoop_radius, cell.storage_depth - 1, cell.depth - 8)
+    # Reserve 8 mm of flat floor and at least 1 mm of upright wall.
+    both = scoop_position == "Both ends"
+    reach = (cell.depth - 8) / (2 if both else 1)
+    scoop = min(geometry.scoop_radius, cell.storage_depth - 1, reach)
     corner = CORNER - geometry.wall
     void = void.fillet(scoop, floor_edge(void, cell.y))
-    void = void.fillet(corner, floor_edge(void, cell.y + cell.depth))
+    void = void.fillet(scoop if both else corner, floor_edge(void, cell.y + cell.depth))
     # The reference leaves the two side floor edges square for watertight STL tessellation.
     vertical = void.edges().filter_by(cad.Axis.Z)
     return void.fillet(corner * 0.999, vertical)
@@ -177,7 +179,8 @@ def label_solids(cell, tab_top, geometry: BinGeometry, font_name, font):
 
 def _unengraved_bin(layout: BinLayout):
     model = bin_shell(layout)
-    model = single_solid(model.cut(*(scoop_cutout(cell, layout.top, layout.geometry) for cell in layout.compartments)))
+    cavities = (scoop_cutout(cell, layout.top, layout.geometry, layout.scoop_position) for cell in layout.compartments)
+    model = single_solid(model.cut(*cavities))
     if layout.lip_style != "None":
         for tool in rim_cutouts(layout):
             model = single_solid(model.cut(tool))

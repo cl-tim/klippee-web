@@ -10,7 +10,8 @@ export type ScadRequest = ScadInput & {
   mode: "preview" | "export" | "csg";
   repairStlFacets?: boolean;
 };
-export type CadRenderResult = { buffer: ArrayBuffer; duration: number };
+export type CadDimensions = { width: number; depth: number; height: number };
+export type CadRenderResult = { buffer: ArrayBuffer; duration: number; dimensions?: CadDimensions };
 export type PythonRequest =
   | { kind: "flattened"; csg: string; mainFile: string }
   | { kind: "convert"; source: ArrayBuffer; format: "step" | "iges" | "brep"; filename: string; target: "scad" | "build123d" }

@@ -15,6 +15,8 @@ vi.mock("../cad/browserCad", () => ({ runPythonCad: vi.fn(), runScad: vi.fn() })
 vi.mock("../../rendering", () => ({ downloadBlob: vi.fn() }));
 
 const renderResult = { buffer: new ArrayBuffer(100), duration: 125 };
+const scoops = () => screen.getByRole("combobox", { name: "Scooped floor" });
+const size = () => screen.getByRole("group", { name: "Overall dimensions in millimetres" });
 
 describe("focused CAD editors", () => {
   beforeEach(() => {
@@ -37,6 +39,8 @@ describe("focused CAD editors", () => {
     const lip = () => screen.getByRole("combobox", { name: "Stacking lip" });
     expect(wall()).toHaveValue("0.8");
     expect(lip()).toHaveValue("Full");
+    expect(scoops()).toHaveValue("Front");
+    await userEvent.selectOptions(scoops(), "Both ends");
 
     fireEvent.change(screen.getByRole("textbox", { name: "Y", exact: true }), { target: { value: "4" } });
     fireEvent.change(wall(), { target: { value: "1.35" } });
@@ -47,12 +51,14 @@ describe("focused CAD editors", () => {
     const [request] = engine.mock.calls.at(-1)!;
     if (request.kind !== "gridfinity") throw new Error("Expected a Gridfinity request");
     const payload = request.design as { rows: Array<{ depth: number; compartments: Array<{ label: string }> }> };
-    expect(payload).toMatchObject({ x: 3, y: 4, z: 4, lipStyle: "Lite", geometry: { tabWidth: 9, scoopRadius: 10, labelHeight: 4.5, wallThickness: 1.35 } });
+    expect(payload).toMatchObject({ x: 3, y: 4, z: 4, lipStyle: "Lite", scoopPosition: "Both ends", geometry: { tabWidth: 9, scoopRadius: 10, labelHeight: 4.5, wallThickness: 1.35 } });
+    expect(size()).toHaveTextContent(/X 125.5.*Y 167.5.*Z 31.8/);
     expect(payload.rows[0].depth).toBeCloseTo(50.571875, 8);
     expect(payload.rows[0].compartments[0].label).toBe("Short screws");
 
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "New design from preset" }), "insert-M3");
     expect(screen.getByRole("textbox", { name: "Design name" })).toHaveValue("M3 heat-set inserts");
+    expect(scoops()).toHaveValue("Front");
     expect(screen.getByRole("textbox", { name: "Compartment 4 label" })).toHaveValue("M3x6x5");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "New design from preset" }), "screw-M2.5");
     expect(screen.getByRole("textbox", { name: "Design name" })).toHaveValue("M2.5 socket-head screws (2)");
@@ -62,6 +68,11 @@ describe("focused CAD editors", () => {
     expect(within(screen.getByRole("group", { name: "Row 1 (front)" })).getByRole("textbox", { name: "Compartment 1 label" })).toHaveValue("Short screws");
     expect(wall()).toHaveValue("1.35");
     expect(lip()).toHaveValue("Lite");
+    expect(scoops()).toHaveValue("Both ends");
+    await userEvent.selectOptions(lip(), "None");
+    expect(size()).toHaveTextContent(/X 125.5.*Y 167.5.*Z 28/);
+    fireEvent.change(screen.getByRole("textbox", { name: "Y", exact: true }), { target: { value: "1.5" } });
+    expect(size()).toHaveTextContent("Dimensions unavailable");
   });
 
   it("retries a failed source download before sending a preview to the worker", async () => {
@@ -171,6 +182,30 @@ describe("focused CAD editors", () => {
     renderWithUi(<ParametricCadEditor kind="gridfinity" />);
     expect(screen.getByRole("textbox", { name: "X", exact: true })).toHaveValue("4");
     expect(screen.getByRole("combobox", { name: "Label tab", exact: true })).toHaveValue("Auto");
+  });
+
+  it("migrates scoops, saves both ends and hides obsolete measurements on edits and errors", async () => {
+    localStorage.setItem("klippee.cad-editor.gridfinity-rebuilt.v2", JSON.stringify({
+      parametersByModel: { "gridfinity-rebuilt-bin": { enable_scoop: false } },
+    }));
+    const engine = vi.mocked(runScad);
+    engine.mockResolvedValueOnce({ ...renderResult, dimensions: { width: 83.5, depth: 41.5, height: 45.536 } });
+    const editor = renderWithUi(<ParametricCadEditor kind="gridfinity" />);
+    expect(scoops()).toHaveValue("None");
+    await screen.findByText(/Preview ready/);
+    expect(engine.mock.lastCall?.[0].parameters).toMatchObject({ scoop: 0, scoop_both_ends: false });
+    expect(size()).toHaveTextContent(/X 83.5.*Y 41.5.*Z 45.54/);
+    engine.mockRejectedValueOnce(new Error("Invalid shape"));
+    await userEvent.selectOptions(scoops(), "Both ends");
+    expect(size()).toHaveTextContent("Measuring");
+    await screen.findByText("Invalid shape");
+    expect(size()).toHaveTextContent("Dimensions unavailable");
+    expect(engine.mock.lastCall?.[0].parameters).toMatchObject({ scoop: 1, scoop_both_ends: true });
+    editor.unmount();
+    renderWithUi(<ParametricCadEditor kind="gridfinity" />);
+    expect(scoops()).toHaveValue("Both ends");
+    await userEvent.click(screen.getByRole("button", { name: "Reset parameters" }));
+    expect(scoops()).toHaveValue("Front");
   });
 
   it("migrates saved lip toggles and remembers the Lite lip selection", async () => {

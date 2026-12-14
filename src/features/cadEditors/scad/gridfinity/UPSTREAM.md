@@ -15,6 +15,8 @@ line and translates saved settings in `libraries.ts`.
 
 Klippee limits the fillet in `src/core/cutouts.scad` to the size of the
 compartment cutter so shallow and narrow compartments can still render.
+Bins and Lite Bins can mirror the scoop across each compartment. With two
+scoops the cutter limits each radius to 45% of the compartment depth.
 In `src/core/standard.scad`, the outer stacking lip profile aligns with the
 outer wall to eliminate the small horizontal step at their join.
 The Bins and Lite Bins entry points pass a configurable thickness to the

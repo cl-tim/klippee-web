@@ -57,6 +57,7 @@ class BinLayout:
     compartments: tuple[Compartment, ...]
     geometry: BinGeometry = BinGeometry()
     lip_style: str = "Full"
+    scoop_position: str = "Front"
 
     @property
     def width(self) -> float:
@@ -122,6 +123,9 @@ def parse_bin(payload: object) -> BinLayout:
     if not x.is_integer() or not y.is_integer():
         raise GridfinityDesignError("X width and Y depth must use whole Gridfinity units.")
     top = number(payload.get("z"), 2, 20, "Z height") * HEIGHT_UNIT
+    scoop_position = payload.get("scoopPosition", "Front")
+    if scoop_position not in ("Front", "Both ends"):
+        raise GridfinityDesignError("Scooped floor must be Front or Both ends.")
     lip_style = payload.get("lipStyle", "Full")
     if lip_style not in ("Full", "Lite", "None"):
         raise GridfinityDesignError("Stacking lip must be Full, Lite, or None.")
@@ -162,4 +166,4 @@ def parse_bin(payload: object) -> BinLayout:
             ))
             cell_x += cell_width + wall
         row_y += row_depth + wall
-    return BinLayout(int(x), int(y), top, tuple(compartments), geometry, lip_style)
+    return BinLayout(int(x), int(y), top, tuple(compartments), geometry, lip_style, scoop_position)

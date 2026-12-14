@@ -83,6 +83,8 @@ c_chamfer = 0.5; // .1
 style_tab = 1; //[0:Full,1:Auto,2:Left,3:Center,4:Right,5:None]
 // which divisions have tabs
 place_tab = 0; // [0:Everywhere-Normal,1:Top-Left Division]
+// Klippee optional mirrored scoop
+scoop_both_ends = false;
 // scoop weight percentage. 0 disables scoop, 1 is regular scoop. Any real number will scale the scoop.
 scoop = 1; //[0:0.1:1]
 
@@ -144,7 +146,8 @@ bin_render(bin1) {
                 cgs(height=depth, divider=wall_thickness),
                 style_tab,
                 place_tab != 0,
-                scoop
+                scoop,
+                scoop_both_ends
             );
         }
     }

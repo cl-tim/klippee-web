@@ -61,7 +61,7 @@ use <../helpers/grid_element.scad>
  * @param center_top Default true, cutter [x, y] is centered on the current position.
  *        If false, cutter is in quadrant 1 [+x, +y].
  */
-module compartment_cutter(size_mm, scoop_percent=0, tab_width=0, tab_angle=90, center_top=true) {
+module compartment_cutter(size_mm, scoop_percent=0, tab_width=0, tab_angle=90, center_top=true, scoop_both_ends=false) {
     assert(is_valid_3d(size_mm) && is_positive(size_mm));
     assert(is_num(scoop_percent));
     assert(is_num(tab_angle)
@@ -77,9 +77,11 @@ module compartment_cutter(size_mm, scoop_percent=0, tab_width=0, tab_angle=90, c
         _half_rounded_square(size_mm);
 
         if (scoop_percent > 0) {
-            _compartment_scoop(
-                size_mm+as_3d(TOLLERANCE),
-                scoop_percent);
+            // Klippee: reserve at least 10% of the floor between opposing ramps.
+            scoop_size = size_mm + as_3d(TOLLERANCE);
+            fraction = scoop_both_ends ? min(scoop_percent, 0.9 * size_mm.y / scoop_size.z) : scoop_percent;
+            _compartment_scoop(scoop_size, fraction);
+            if (scoop_both_ends) mirror([0, 1, 0]) _compartment_scoop(scoop_size, fraction);
         }
 
         if (tab_width > 0) {
@@ -175,7 +177,7 @@ module _compartment_scoop(size_mm, scoop_percent) {
  *        Only false is supported when `grid_element_current` is not available.
  * @param scoop 0.0-1.0 How much of a scoop should be present.
  */
-module cut_compartment_auto(size_mm, style_tab=5, tab_top_left_only=false, scoop_percent=0) {
+module cut_compartment_auto(size_mm, style_tab=5, tab_top_left_only=false, scoop_percent=0, scoop_both_ends=false) {
 
     // Lambda so `grid_element_current()` is only called when needed.
     // It can throw!
@@ -189,7 +191,7 @@ module cut_compartment_auto(size_mm, style_tab=5, tab_top_left_only=false, scoop
         : style_tab == 0 ? max(size_mm) : TAB_WIDTH_NOMINAL;
     tab_angle = has_tab ? get_tab_angle(style_tab) : 0;
 
-    compartment_cutter(size_mm, scoop_percent, tab_width, tab_angle);
+    compartment_cutter(size_mm, scoop_percent, tab_width, tab_angle, scoop_both_ends=scoop_both_ends);
 }
 
 /**

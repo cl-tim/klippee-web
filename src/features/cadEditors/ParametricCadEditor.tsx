@@ -12,6 +12,7 @@ import { downloadBlob } from "../../rendering";
 import { runScad, type CadRenderResult, type ScadRequest } from "../cad/browserCad";
 import { useCadPreview } from "../cad/useCadPreview";
 import { useCadExport } from "../cad/useCadExport";
+import { BinDimensions } from "./BinDimensions";
 import { OpenScadViewer } from "../openscad/OpenScadViewer";
 import {
   cadEditorLibraries,
@@ -54,9 +55,11 @@ function loadSavedDrafts(kind: CadEditorKind): Record<string, ParameterValues> {
     if (kind === "gridfinity") {
       for (const model of library.models) {
         const saved = drafts[model.id];
-        if (!saved || typeof saved.enable_lip !== "boolean") continue;
-        const { enable_lip, ...settings } = saved;
-        drafts[model.id] = { ...settings, lip_style: settings.lip_style ?? (enable_lip ? "Full" : "None") };
+        if (!saved) continue;
+        const { enable_lip, enable_scoop, ...settings } = saved;
+        if (typeof enable_lip === "boolean") settings.lip_style ??= enable_lip ? "Full" : "None";
+        if (typeof enable_scoop === "boolean") settings.scoop_position ??= enable_scoop ? "Front" : "None";
+        drafts[model.id] = settings;
       }
     }
     if (migrateGridfinity) {
@@ -300,6 +303,12 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
           </Button>
         </header>
         <div className="openscad-parameter-scroll">
+          {(model.id === "gridfinity-rebuilt-bin" || model.id === "gridfinity-rebuilt-lite-bin") && (
+            <BinDimensions
+              dimensions={preview.pending || preview.error ? undefined : preview.result?.dimensions}
+              pending={preview.pending}
+            />
+          )}
           {designs.length > 1 && (
             <NativeSelect
               data={designs.map((design) => ({ label: design.family ?? design.name, value: design.id }))}

@@ -97,7 +97,26 @@ class GridfinityBinTests(unittest.TestCase):
             render(parse_bin(design), "preview", output)
             self.assertEqual(mesh_bounds(self, output.read_bytes()), ((0, 41.5), (0, 41.5), (0, 24.8)))
 
+    def test_two_scoops_leave_a_flat_floor_in_each_short_compartment(self):
+        design = {"x": 1, "y": 1, "z": 2, "rows": [{"compartments": [{}]}, {"compartments": [{}]}]}
+        front = parse_bin(design)
+        self.assertEqual(front.scoop_position, "Front")
+        both = parse_bin(design | {"scoopPosition": "Both ends"})
+        model, _ = gridfinity_runner.build_bin(both)
+        for cell in both.compartments:
+            x = cell.x + cell.width / 2
+            z = both.top - cell.storage_depth + 0.25
+            self.assertTrue(model.is_inside((x, cell.y + 2, z)))
+            self.assertTrue(model.is_inside((x, cell.y + cell.depth - 2, z)))
+            self.assertFalse(model.is_inside((x, cell.y + cell.depth / 2, z)))
+        with TemporaryDirectory() as temporary:
+            output = Path(temporary) / "bin.stl"
+            render(both, "stl", output)
+            self.assertEqual(mesh_bounds(self, output.read_bytes()), ((0, 41.5), (0, 41.5), (0, 17.8)))
+
     def test_invalid_dimensions_are_rejected_before_rendering(self):
+        with self.assertRaisesRegex(GridfinityDesignError, "Scooped floor"):
+            parse_bin({"x": 1, "y": 1, "z": 2, "scoopPosition": "Sides"})
         with self.assertRaisesRegex(GridfinityDesignError, "X width"):
             parse_bin({"x": 0.5, "y": 2, "z": 2})
 

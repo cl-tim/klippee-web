@@ -50,6 +50,10 @@ style_tab = 1; //[0:Full,1:Auto,2:Left,3:Center,4:Right,5:None]
 // which divisions have tabs
 place_tab = 1; // [0:Everywhere-Normal,1:Top-Left Division]
 
+// Klippee optional compartment scoops
+scoop = 0;
+scoop_both_ends = false;
+
 /* [Base] */
 // thickness of bottom layer
 bottom_layer = 1;
@@ -93,7 +97,9 @@ bin_render(binL){
         cut_compartment_auto(
             cgs(divider=wall_thickness),
             style_tab,
-            place_tab != 0
+            place_tab != 0,
+            scoop,
+            scoop_both_ends
         );
     }
 }

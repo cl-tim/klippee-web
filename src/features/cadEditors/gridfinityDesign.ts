@@ -28,6 +28,7 @@ export type GridfinityDesign = {
   y: Dimension;
   z: Dimension;
   wallThickness?: Dimension;
+  scoopPosition?: "Front" | "Both ends";
   lipStyle?: GridfinityLipStyle;
   rows: GridfinityRow[];
   geometry?: GridfinityGeometry;
@@ -62,6 +63,7 @@ export function newGridfinityDesign(name: string, options: Partial<Omit<Gridfini
     y: options.y ?? 1,
     z: options.z ?? 4,
     wallThickness: options.wallThickness ?? gridfinityWallThickness.default,
+    scoopPosition: options.scoopPosition ?? "Front",
     lipStyle: options.lipStyle ?? "Full",
     rows: options.rows ?? [newRow()],
     geometry: options.geometry,
@@ -166,7 +168,7 @@ export function gridfinityLayout(design: Omit<GridfinityDesign, "id" | "name">) 
   return {
     width, depth, height, rows, maxStorageDepth,
     payload: {
-      x, y, z, lipStyle,
+      x, y, z, lipStyle, scoopPosition: design.scoopPosition ?? "Front",
       geometry: wallThickness === undefined ? design.geometry : { ...design.geometry, wallThickness },
       rows: rows.map((row) => ({
         depth: rowWeights ? row.fittedDepth : row.depth,

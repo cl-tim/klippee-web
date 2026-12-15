@@ -91,6 +91,15 @@ describe("focused CAD editors", () => {
     }
   });
 
+  it("names a Gridfinity download from the edited dimensions and stacking lip", async () => {
+    renderWithUi(<ParametricCadEditor kind="gridfinity" />);
+    for (const name of ["X", "Y", "Z"]) {
+      fireEvent.change(screen.getByRole("textbox", { name, exact: true }), { target: { value: "4" } });
+    }
+    await userEvent.click(screen.getByRole("button", { name: "Export STL" }));
+    await waitFor(() => expect(downloadBlob).toHaveBeenLastCalledWith(expect.any(Blob), "gridfinity-bin-4-4-4-full.stl"));
+  });
+
   it("exports a selected parametric component through the shared STL lifecycle", async () => {
     const engine = vi.mocked(runScad);
     renderWithUi(<ParametricCadEditor kind="opengrid" />);
@@ -101,7 +110,7 @@ describe("focused CAD editors", () => {
     await waitFor(() => expect(engine).toHaveBeenLastCalledWith(
       expect.objectContaining({ mode: "export", mainFile: "openGrid.scad" }), expect.any(AbortSignal),
     ));
-    expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "opengrid-lite-tile.stl");
+    expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "opengrid-tile-2-2-lite.stl");
     expect(screen.getByRole("status")).toHaveTextContent("STL exported");
   });
 
@@ -119,7 +128,7 @@ describe("focused CAD editors", () => {
     const [blob, filename] = vi.mocked(downloadBlob).mock.lastCall!;
     expect(blob).toBeInstanceOf(Blob);
     expect((blob as Blob).type).toBe("application/zip");
-    expect(filename).toMatch(/\.zip$/);
+    expect(filename).toMatch(/^gridfinity-labelled-bin-\d+-\d+-\d+-full-.+\.zip$/);
     expect(screen.getByRole("status")).toHaveTextContent("STL and label inlay downloaded");
   });
 

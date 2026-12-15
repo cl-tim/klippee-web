@@ -2,6 +2,7 @@ import { Alert, Button, Group, NativeSelect, NumberInput, SegmentedControl, Simp
 import { Box, Download, Plus } from "lucide-react";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { downloadBlob } from "../../rendering";
+import { labelledBinName } from "./exportName";
 import { useCadExport } from "../cad/useCadExport";
 import { runPythonCad, type CadRenderResult, type PythonRequest } from "../cad/browserCad";
 import { useCadPreview } from "../cad/useCadPreview";
@@ -190,7 +191,7 @@ function BinDesignEditor({
       kind: "gridfinity", design: layout!.payload, mode,
     }, signal),
     download: ({ buffer }, mode) => {
-      const name = design.name.trim().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "gridfinity-bin";
+      const name = labelledBinName(design.name, layout!.payload);
       const archive = mode === "inlay";
       downloadBlob(new Blob([buffer], { type: archive ? "application/zip" : "model/stl" }), `${name}.${archive ? "zip" : "stl"}`);
     },

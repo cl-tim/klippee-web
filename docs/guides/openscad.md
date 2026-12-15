@@ -24,6 +24,11 @@ libraries and model sources](../reference/third-party.md) for upstream links.
 4. Inspect the interactive preview. It generates automatically and updates after you edit the parameters.
 5. Export the STL. Klippee generates the export locally and downloads it.
 
+Gridfinity and openGrid filenames include the model and its main dimensions.
+For example, `gridfinity-bin-4-4-4-full.stl` is a 4 × 4 × 4 bin with a full
+stacking lip, and `opengrid-tile-3-2-lite.stl` is a 3 × 2 Lite tile.
+Labelled Bin STL and inlay ZIP downloads also include the saved design name.
+
 CAD generation runs in browser workers. The first operation loads the engine
 from Klippee. The focused editors remember the selected component and its
 parameter values in that browser.

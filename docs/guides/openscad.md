@@ -29,6 +29,11 @@ For example, `gridfinity-bin-4-4-4-full.stl` is a 4 × 4 × 4 bin with a full
 stacking lip, and `opengrid-tile-3-2-lite.stl` is a 3 × 2 Lite tile.
 Labelled Bin STL and inlay ZIP downloads also include the saved design name.
 
+Underware and Monokini filenames list the main dimensions in editor order.
+For example, `monokini-i-channel-1-22-3-grid-28mm.stl` identifies a straight
+channel one unit wide, 22 mm high and three units long on a 28 mm grid.
+Enabled labels contribute up to 24 characters of label text to the filename.
+
 CAD generation runs in browser workers. The first operation loads the engine
 from Klippee. The focused editors remember the selected component and its
 parameter values in that browser.

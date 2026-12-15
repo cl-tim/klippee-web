@@ -396,6 +396,10 @@ describe("focused CAD editors", () => {
     await waitFor(() => expect(runScad).toHaveBeenLastCalledWith(
       expect.objectContaining({ mainFile: "Underware_I_Channel.scad", mode: "preview" }), expect.any(AbortSignal),
     ));
+    await userEvent.click(screen.getByRole("button", { name: "Export STL" }));
+    await waitFor(() => expect(downloadBlob).toHaveBeenLastCalledWith(
+      expect.any(Blob), "underware-i-channel-1-12-5-both-threaded-snap-connector-grid-25mm.stl",
+    ));
 
     fireEvent.change(screen.getByRole("searchbox", { name: "Search components" }), { target: { value: "bridge" } });
     expect(components.getAllByRole("button")).toEqual([components.getByRole("button", { name: "Bridge Channel", exact: true })]);

@@ -143,7 +143,7 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
   const duration = preview.result?.duration;
   const cadExport = useCadExport({
     render: (_mode: "export", signal) => renderModel({ ...request, mode: "export" }, signal),
-    download: ({ buffer: stl }) => downloadBlob(new Blob([stl], { type: "model/stl" }), `${cadExportName(model.id, parameters)}.stl`),
+    download: ({ buffer: stl }) => downloadBlob(new Blob([stl], { type: "model/stl" }), `${cadExportName(model, parameters)}.stl`),
     onStart: () => { setExportStatus(""); setExportError(""); },
     onSuccess: () => setExportStatus("STL exported"),
     onError: (error) => setExportError(error instanceof Error ? error.message : "Could not export the STL."),

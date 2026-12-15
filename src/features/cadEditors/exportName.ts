@@ -1,3 +1,4 @@
+import type { CadComponentModel } from "./libraries";
 import type { ParameterValue } from "./underwareModels";
 
 function slug(value: ParameterValue) {
@@ -8,8 +9,43 @@ export function labelledBinName(name: string, bin: { x: number; y: number; z: nu
   return ["gridfinity-labelled-bin", bin.x, bin.y, bin.z, slug(bin.lipStyle), slug(name)].filter(Boolean).join("-");
 }
 
+const dimensionGroups = new Set(["Channel", "Path", "Item", "Snap", "Keyhole", "Rack"]);
+
+function underwareName(model: CadComponentModel, p: Record<string, ParameterValue>) {
+  const parts = [model.family === "Monokini" ? model.id : `underware-${model.id}`];
+  // Follow each design's control order, including independent legs and transition sizes.
+  for (const { key, type, group } of model.fields) {
+    if (type !== "number" || key === "Number_of_Cord_Cutouts") continue;
+    if (dimensionGroups.has(group) || ["Slot_Count", "Hook_Depth", "Label_Width_in_Units", "Label_Length_Units"].includes(key)) {
+      parts.push(String(p[key]));
+    }
+  }
+  if (p.ClamShell_Mode) parts.push(`span-${p.total_item_width}mm`);
+  if (p.Backer_Only_Mode) parts.push("backer");
+  if (p.Half_Bridge) parts.push("half");
+  if (p.Mirror_Channel) parts.push("mirrored");
+  if (p.Split_Printing) parts.push("split");
+  if (p.Show_Attached) parts.push("assembled");
+  if (p.Number_of_Cord_Cutouts) parts.push(`${p.Number_of_Cord_Cutouts}-cutouts`, slug(p.Cord_Side_Cutouts));
+  for (const key of ["Output_Direction", "Y_Output_Direction", "Texture_Type", "Base_Top_or_Both",
+    "Show_Part", "Mounting_Surface", "Mounting_Style", "Mounting_Method"]) {
+    if (p[key]) parts.push(slug(p[key]));
+  }
+  if (p.Mounting_Method === "Magnet") parts.push(`${p.Magnet_Diameter}x${p.Magnet_Thickness}mm`);
+  if (p.Mounting_Surface === "Custom") parts.push(`${p.Custom_Distance_Between_Slots}mm`);
+  if (p.Grid_Size) parts.push(`grid-${p.Grid_Size}mm`);
+  if (p.Add_Label && p.Text) {
+    const label = Array.from(slug(p.Text)).slice(0, 24).join("").replace(/-$/, "");
+    if (label) parts.push(label);
+    if (p.Text_Emboss) parts.push("embossed");
+  }
+  return parts.join("-");
+}
+
 // Use editor values before the renderer converts styles to indexes and subdivides feet.
-export function cadExportName(id: string, p: Record<string, ParameterValue>) {
+export function cadExportName(model: CadComponentModel, p: Record<string, ParameterValue>) {
+  if (model.family === "Underware 2.0" || model.family === "Monokini") return underwareName(model, p);
+  const { id } = model;
   switch (id) {
     case "gridfinity-rebuilt-bin":
     case "gridfinity-rebuilt-lite-bin": {

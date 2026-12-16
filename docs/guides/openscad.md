@@ -50,6 +50,23 @@ back walls of each compartment. Short compartments use smaller curves to
 keep a flat area in the middle. Bins and Labelled Bins default to **Front**.
 Lite Bins defaults to **None**. Bins and Lite Bins also let you turn scoops off.
 
+### Gridfinity edge strips
+
+**Edge Strips** fills a gap beside a baseplate that is too narrow for whole
+units. Set **Maximum depth (Y)** to the gap in millimetres. The strip uses as
+many whole rows as fit and trims the last row to the remaining depth. A 60 mm
+gap gives one full row and an 18 mm partial row.
+
+- **Trimmed edge** is the edge against the drawer wall. The other edge keeps
+  whole cells, so it lines up with the main baseplate.
+- **Partial row → Trimmed pockets** keeps the cut grid. **Solid** fills the
+  partial row as a flat spacer at the plate's height.
+- X, drawer width, plate style, magnets and screw holes work as they do for
+  **Baseplates**.
+
+For example, `gridfinity-edge-strip-4-21mm-skeletonized.stl` is a 4-unit strip
+trimmed to 21 mm deep.
+
 ### Gridfinity lids
 
 **Lids** generates a lid for a bin with a stacking lip. Set X and Y to the

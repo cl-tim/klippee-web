@@ -11,7 +11,7 @@ for upstream sources and license terms.
 | Feature | Library or source |
 | --- | --- |
 | 3D preview | [Three.js](https://threejs.org/) displays the STL mesh produced by the CAD worker. |
-| Gridfinity Bins, Lite Bins, Baseplates, and Lids | Patched [Gridfinity Rebuilt in OpenSCAD 2.0.0](https://github.com/kennetek/gridfinity-rebuilt-openscad/releases/tag/2.0.0) sources, based on [Zack Freedman’s Gridfinity](https://gridfinity.xyz/). |
+| Gridfinity Bins, Lite Bins, Baseplates, Edge Strips, and Lids | Patched [Gridfinity Rebuilt in OpenSCAD 2.0.0](https://github.com/kennetek/gridfinity-rebuilt-openscad/releases/tag/2.0.0) sources, based on [Zack Freedman’s Gridfinity](https://gridfinity.xyz/). |
 | OpenGrid Editor | [openGrid](https://www.printables.com/model/1214361-opengrid-walldesk-mounting-framework-and-ecosystem) design by David D. and a supplied OpenSCAD generator by [BlackjackDuck (Andy)](https://github.com/AndyLevesque/QuackWorks/tree/main/openGrid). |
 | OpenGrid Underware Editor | [Underware 2.0](https://handsonkatie.com/underware-2-0-the-made-to-measure-collection/) and [Monokini](https://www.printables.com/model/1263973-monokini-underware-for-opengrid) OpenSCAD models by Hands on Katie and BlackjackDuck. |
 | SCAD generation and export | [OpenSCAD](https://openscad.org/) WebAssembly with the [Manifold](https://github.com/elalish/manifold) backend. [BOSL2](https://github.com/BelfrySCAD/BOSL2) supplies includes for openGrid, Underware, Monokini, and compatible user scripts. |

@@ -9,6 +9,8 @@ it.each([
     "gridfinity-lite-bin-1.5-2-32mm-external-lite-2x2"],
   ["gridfinity-rebuilt-baseplate", { gridx: 0, distancex: 240, enable_magnet: true },
     "gridfinity-baseplate-auto-4-skeletonized-width-240mm-magnets"],
+  ["gridfinity-edge-strip", { max_depth: 60, trim_side: "Front", partial_row: "Solid" },
+    "gridfinity-edge-strip-4-60mm-skeletonized-trim-front-solid"],
   ["gridfinity-lid", { gridx: 3, gridy: 1.5 }, "gridfinity-lid-3-1.5-flat"],
   ["gridfinity-lid", { lid_top: "Stackable", top_thickness: 1.2 }, "gridfinity-lid-2-2-stackable-plus-1.2mm"],
   ["gridfinity-lid", { grip: "Finger notch", grip_edge: "Left" }, "gridfinity-lid-2-2-flat-finger-notch-left"],

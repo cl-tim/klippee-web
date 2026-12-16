@@ -66,6 +66,15 @@ export function cadExportName(model: CadComponentModel, p: Record<string, Parame
       if (p.style_hole !== "None") parts.push(slug(p.style_hole));
       return parts.join("-");
     }
+    case "gridfinity-edge-strip": {
+      const parts = ["gridfinity-edge-strip", p.gridx || "auto", `${p.max_depth}mm`, slug(p.style_plate)];
+      if (p.trim_side !== "Back") parts.push(`trim-${slug(p.trim_side)}`);
+      if (p.partial_row === "Solid") parts.push("solid");
+      if (p.distancex) parts.push(`width-${p.distancex}mm`);
+      if (p.enable_magnet) parts.push("magnets");
+      if (p.style_hole !== "None") parts.push(slug(p.style_hole));
+      return parts.join("-");
+    }
     case "gridfinity-lid": {
       const parts = ["gridfinity-lid", p.gridx, p.gridy, slug(p.lid_top)];
       if (Number(p.top_thickness) > 0) parts.push(`plus-${p.top_thickness}mm`);

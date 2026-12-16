@@ -69,8 +69,53 @@ hole_options = bundle_hole_options(refined_hole=false, magnet_hole=enable_magnet
 
 // ===== IMPLEMENTATION ===== //
 
+/* [Klippee Edge Strip] */
+// Trim the plate to this depth along Y to fill a gap. 0 keeps whole units. Units: mm
+max_depth = 0;
+// Edge to trim: 0 trims the back (+Y), 1 trims the front (-Y).
+trim_side = 0;
+// Fill a partial row with solid material instead of trimmed pockets.
+solid_partial = false;
+
+edge_rows = max_depth > 0 ? max(1, ceil(max_depth / l_grid - TOLLERANCE)) : gridy;
+
 color("tomato")
-gridfinityBaseplate([gridx, gridy], l_grid, [distancex, distancey], style_plate, hole_options, style_hole, [fitx, fity]);
+klippee_edge_trim(max_depth, edge_rows, l_grid, trim_side, solid_partial,
+    calculate_offset(style_plate, enable_magnet, style_hole) + BASEPLATE_HEIGHT,
+    max(gridx * l_grid, (gridx == 0 ? floor(distancex / l_grid) * l_grid : 0), distancex))
+gridfinityBaseplate([gridx, edge_rows], l_grid, [distancex, max_depth > 0 ? 0 : distancey], style_plate, hole_options, style_hole, [fitx, fity]);
+
+/**
+ * @brief Klippee: trim a baseplate along Y so it fills a gap narrower than whole units.
+ * @details Keeps whole cells against the untrimmed edge. Does nothing when depth is 0.
+ * @param depth Final depth along Y. Units: mm
+ * @param rows Number of grid rows in the untrimmed plate.
+ * @param length Size of one grid unit. Units: mm
+ * @param side 0 trims the back (+Y) edge, 1 trims the front (-Y) edge.
+ * @param solid Fill the partial row with solid material.
+ * @param height Baseplate height. Units: mm
+ * @param width Baseplate width along X. Units: mm
+ */
+module klippee_edge_trim(depth, rows, length, side, solid, height, width) {
+    if (depth <= 0) {
+        children();
+    } else {
+        full_rows = floor(depth / length + TOLLERANCE);
+        start = -rows * length / 2;
+        // Mirror for a front trim so the kept rows always start at y = start.
+        mirror([0, side == 1 ? 1 : 0, 0])
+        union() {
+            intersection() {
+                mirror([0, side == 1 ? 1 : 0, 0]) children();
+                translate([-width, start, -1]) cube([2 * width, depth, height + 2]);
+            }
+            if (solid && depth - full_rows * length > TOLLERANCE) {
+                translate([-width / 2, start + full_rows * length - TOLLERANCE, 0])
+                cube([width, depth - full_rows * length + TOLLERANCE, height]);
+            }
+        }
+    }
+}
 
 // ===== CONSTRUCTION ===== //
 

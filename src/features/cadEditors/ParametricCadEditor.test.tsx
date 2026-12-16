@@ -142,7 +142,7 @@ describe("focused CAD editors", () => {
     const components = within(screen.getByRole("navigation", { name: "Gridfinity Editor components" }));
 
     expect(components.getAllByRole("button").map((option) => option.getAttribute("aria-label"))).toEqual([
-      "Bins", "Lite Bins", "Baseplates", "Lids", "Labelled Bins",
+      "Bins", "Lite Bins", "Baseplates", "Edge Strips", "Lids", "Labelled Bins",
     ]);
     expect(components.getByRole("button", { name: "Bins", exact: true })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("heading", { name: "Bins", exact: true })).toBeInTheDocument();
@@ -305,6 +305,28 @@ describe("focused CAD editors", () => {
       style_hole: 2,
       style_plate: 1,
     });
+  });
+
+  it("trims Gridfinity edge strips to the maximum depth", async () => {
+    const engine = vi.mocked(runScad);
+    renderWithUi(<ParametricCadEditor kind="gridfinity" />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Edge Strips", exact: true }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Maximum depth (Y)", exact: true }), { target: { value: "60" } });
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Trimmed edge", exact: true }), "Front");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Partial row", exact: true }), "Solid");
+
+    await waitFor(() => expect(engine.mock.calls.at(-1)![0].parameters).toMatchObject({ max_depth: 60, solid_partial: true }));
+    const [payload] = engine.mock.calls.at(-1)!;
+    expect(payload.mainFile).toBe("gridfinity-rebuilt-baseplate.scad");
+    expect(payload.parameters).toMatchObject({
+      gridx: 4, gridy: 1, distancey: 0, l_grid: 42, style_plate: 2, trim_side: 1,
+    });
+    expect(payload.parameters).not.toHaveProperty("partial_row");
+
+    await userEvent.click(screen.getByRole("button", { name: "Export STL" }));
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(
+      expect.any(Blob), "gridfinity-edge-strip-4-60mm-skeletonized-trim-front-solid.stl"));
   });
 
   it("renders Gridfinity lids with half-unit feet and a stackable top", async () => {

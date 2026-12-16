@@ -189,6 +189,19 @@ function gridfinityBinParameters(values: Record<string, ParameterValue>, lite = 
   };
 }
 
+const GRIDFINITY_EDGE_SIDES = ["Back", "Front"];
+const GRIDFINITY_EDGE_PARTIAL = ["Trimmed pockets", "Solid"];
+
+function gridfinityEdgeParameters(values: Record<string, ParameterValue>): Record<string, CadRenderParameter> {
+  const { trim_side, partial_row, max_depth, ...plate } = values;
+  return {
+    ...gridfinityBaseplateParameters(plate),
+    max_depth: Number(max_depth),
+    trim_side: upstreamIndex(GRIDFINITY_EDGE_SIDES, trim_side),
+    solid_partial: partial_row === "Solid",
+  };
+}
+
 const GRIDFINITY_LID_TOPS = ["Flat", "Stackable"];
 const GRIDFINITY_LID_GRIPS = ["None", "Pull tab", "Finger notch"];
 const GRIDFINITY_LID_EDGES = ["Front", "Right", "Back", "Left"];
@@ -302,6 +315,32 @@ const gridfinityModels: CadComponentModel[] = [
     name: "Baseplates",
     renderParameters: gridfinityBaseplateParameters,
     shortName: "Baseplates",
+  },
+  {
+    accent: "#e8857a",
+    category: "Foundation",
+    description: "Baseplate strips trimmed to a maximum depth, for gaps too narrow for a full plate.",
+    family: "Gridfinity Rebuilt",
+    fields: [
+      number("gridx", "X", "Size", 4, 0, 16, 1, "Width in Gridfinity units. Set to 0 to fill the drawer width below."),
+      number("max_depth", "Maximum depth (Y)", "Size", 21, 5, 800, 0.5,
+        "Millimetres. Whole units fill the depth first; the last row is trimmed to fit."),
+      number("distancex", "Drawer width", "Fit to drawer", 0, 0, 800, 1, "Millimetres; 0 ignores this."),
+      select("trim_side", "Trimmed edge", "Construction", GRIDFINITY_EDGE_SIDES[0], GRIDFINITY_EDGE_SIDES,
+        "The edge that faces the drawer wall. The opposite edge keeps whole cells to meet the main baseplate."),
+      select("partial_row", "Partial row", "Construction", GRIDFINITY_EDGE_PARTIAL[0], GRIDFINITY_EDGE_PARTIAL,
+        "Keep the trimmed pockets, or fill the partial row solid as a spacer."),
+      select("style_plate", "Plate style", "Construction", GRIDFINITY_PLATE_STYLES[2], GRIDFINITY_PLATE_STYLES),
+      boolean("enable_magnet", "Magnet pockets", "Hardware", false),
+      select("style_hole", "Screw holes", "Hardware", GRIDFINITY_PLATE_HOLES[0], GRIDFINITY_PLATE_HOLES),
+      number("length", "Grid pitch", "Construction", 42, 20, 100, 0.5, "The Gridfinity standard is 42 mm."),
+    ],
+    file: "gridfinity-rebuilt-baseplate.scad",
+    fixedValues: { distancey: 0, gridy: 1 },
+    id: "gridfinity-edge-strip",
+    name: "Edge Strips",
+    renderParameters: gridfinityEdgeParameters,
+    shortName: "Edge Strips",
   },
   {
     accent: "#c79bf2",

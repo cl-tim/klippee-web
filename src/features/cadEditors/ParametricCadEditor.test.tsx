@@ -314,19 +314,21 @@ describe("focused CAD editors", () => {
     await userEvent.click(screen.getByRole("button", { name: "Lids", exact: true }));
     fireEvent.change(screen.getByRole("textbox", { name: "X", exact: true }), { target: { value: "2.5" } });
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Top", exact: true }), "Stackable");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Grip", exact: true }), "Finger notch");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Grip edge", exact: true }), "Back");
 
-    await waitFor(() => expect(engine.mock.calls.at(-1)![0].parameters).toMatchObject({ gridx: 2.5, stackable: true }));
+    await waitFor(() => expect(engine.mock.calls.at(-1)![0].parameters).toMatchObject({ gridx: 2.5, stackable: true, grip_edge: 2 }));
     const [payload] = engine.mock.calls.at(-1)!;
     expect(payload.mainFile).toBe("gridfinity-klippee-lid.scad");
     expect(payload.files.map((file) => file.name)).toEqual(expect.arrayContaining([
       "gridfinity-klippee-lid.scad", "src/core/base.scad", "src/core/gridfinity-baseplate.scad",
     ]));
     expect(payload.parameters).toEqual({
-      gridx: 2.5, gridy: 2, pitch: 42, foot_divisions: [2, 1], stackable: true, top_thickness: 0,
+      gridx: 2.5, gridy: 2, pitch: 42, foot_divisions: [2, 1], stackable: true, top_thickness: 0, grip: 2, grip_edge: 2,
     });
 
     await userEvent.click(screen.getByRole("button", { name: "Export STL" }));
-    await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "gridfinity-lid-2.5-2-stackable.stl"));
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "gridfinity-lid-2.5-2-stackable-finger-notch-back.stl"));
   });
 
   it("uses the supplied openGrid generator for Lite, Full, and fill-space tiles", async () => {

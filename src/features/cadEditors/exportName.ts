@@ -69,6 +69,11 @@ export function cadExportName(model: CadComponentModel, p: Record<string, Parame
     case "gridfinity-lid": {
       const parts = ["gridfinity-lid", p.gridx, p.gridy, slug(p.lid_top)];
       if (Number(p.top_thickness) > 0) parts.push(`plus-${p.top_thickness}mm`);
+      if (p.grip === "None") parts.push("no-grip");
+      else {
+        if (p.grip !== "Pull tab") parts.push(slug(p.grip));
+        if (p.grip_edge !== "Front") parts.push(slug(p.grip_edge));
+      }
       if (p.length !== 42) parts.push(`pitch-${p.length}mm`);
       return parts.join("-");
     }

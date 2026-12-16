@@ -190,6 +190,8 @@ function gridfinityBinParameters(values: Record<string, ParameterValue>, lite = 
 }
 
 const GRIDFINITY_LID_TOPS = ["Flat", "Stackable"];
+const GRIDFINITY_LID_GRIPS = ["None", "Pull tab", "Finger notch"];
+const GRIDFINITY_LID_EDGES = ["Front", "Right", "Back", "Left"];
 
 function gridfinityLidParameters(values: Record<string, ParameterValue>): Record<string, CadRenderParameter> {
   const width = Number(values.gridx);
@@ -203,6 +205,8 @@ function gridfinityLidParameters(values: Record<string, ParameterValue>): Record
     // Baseplate pockets need at least one whole unit along each side.
     stackable: values.lid_top === "Stackable" && width >= 1 && depth >= 1,
     top_thickness: Number(values.top_thickness),
+    grip: upstreamIndex(GRIDFINITY_LID_GRIPS, values.grip),
+    grip_edge: upstreamIndex(GRIDFINITY_LID_EDGES, values.grip_edge),
   };
 }
 
@@ -311,6 +315,9 @@ const gridfinityModels: CadComponentModel[] = [
         "Stackable adds baseplate pockets so bins can sit on the lid. It needs at least 1 × 1 units."),
       number("top_thickness", "Extra top thickness (mm)", "Construction", 0, 0, 10, 0.2,
         "Solid material added above the feet."),
+      select("grip", "Grip", "Grip", GRIDFINITY_LID_GRIPS[1], GRIDFINITY_LID_GRIPS,
+        "A pull tab rises outward from the edge. A finger notch is a slot under the edge that stays within the footprint."),
+      select("grip_edge", "Grip edge", "Grip", GRIDFINITY_LID_EDGES[0], GRIDFINITY_LID_EDGES),
       number("length", "Grid pitch", "Construction", 42, 20, 100, 0.5, "The Gridfinity standard is 42 mm."),
     ],
     file: "gridfinity-klippee-lid.scad",

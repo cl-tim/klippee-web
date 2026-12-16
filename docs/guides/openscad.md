@@ -61,9 +61,17 @@ but not bins whose stacking lip is set to **None**.
 - **Top → Stackable** adds baseplate pockets on top so other bins can stand on
   the lid. It needs at least 1 × 1 units. Half-unit edges stay solid.
 - **Extra top thickness** adds solid material above the feet.
+- **Grip → Pull tab** adds a 20 mm tab that rises outward at 45° from the
+  chosen edge, so it prints without supports. It reaches 5 mm past the bin, so
+  put it on an edge with clear space, such as the front of a drawer.
+- **Grip → Finger notch** cuts a 6 mm deep slot under the chosen edge for a
+  fingernail. It stays within the bin's footprint, so it suits tightly packed
+  bins.
+- **Grip edge** chooses the front, right, back or left edge.
 
 For example, `gridfinity-lid-4-4-stackable.stl` is a stackable lid for a
-4 × 4 bin.
+4 × 4 bin with a front pull tab, and `gridfinity-lid-4-4-flat-finger-notch-left.stl`
+is a flat lid with a finger notch on the left edge.
 
 ## Advanced OpenSCAD Workspace
 

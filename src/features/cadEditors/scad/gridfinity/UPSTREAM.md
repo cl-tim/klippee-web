@@ -23,6 +23,8 @@ The Bins and Lite Bins entry points pass a configurable thickness to the
 wall and compartment cutters. Lite Bin infill is inset where it overlaps
 the hollow base shell to prevent coincident facets.
 Both entry points can also use a thinner stacking rim at the same height.
+`gridfinity-klippee-lid.scad` is a Klippee entry point. It combines the
+upstream base and baseplate modules to make bin lids.
 The entries below record the upstream digests before those changes.
 
 ## SHA-256 digests of the upstream files with LF line endings

@@ -189,6 +189,23 @@ function gridfinityBinParameters(values: Record<string, ParameterValue>, lite = 
   };
 }
 
+const GRIDFINITY_LID_TOPS = ["Flat", "Stackable"];
+
+function gridfinityLidParameters(values: Record<string, ParameterValue>): Record<string, CadRenderParameter> {
+  const width = Number(values.gridx);
+  const depth = Number(values.gridy);
+  return {
+    gridx: width,
+    gridy: depth,
+    pitch: Number(values.length),
+    // Half-unit lids use half-size feet, like bins of the same size.
+    foot_divisions: [baseDivisions(width, 0), baseDivisions(depth, 0)],
+    // Baseplate pockets need at least one whole unit along each side.
+    stackable: values.lid_top === "Stackable" && width >= 1 && depth >= 1,
+    top_thickness: Number(values.top_thickness),
+  };
+}
+
 function gridfinityBaseplateParameters(values: Record<string, ParameterValue>): Record<string, CadRenderParameter> {
   const { length, ...settings } = values;
   return {
@@ -281,6 +298,26 @@ const gridfinityModels: CadComponentModel[] = [
     name: "Baseplates",
     renderParameters: gridfinityBaseplateParameters,
     shortName: "Baseplates",
+  },
+  {
+    accent: "#c79bf2",
+    category: "Storage",
+    description: "Lids that seat in the stacking lip of a bin with the same footprint.",
+    family: "Gridfinity Rebuilt",
+    fields: [
+      number("gridx", "X", "Size", 2, 0.5, 16, 0.5, "Width in Gridfinity units. Match the bin."),
+      number("gridy", "Y", "Size", 2, 0.5, 16, 0.5, "Depth in Gridfinity units. Match the bin."),
+      select("lid_top", "Top", "Construction", GRIDFINITY_LID_TOPS[0], GRIDFINITY_LID_TOPS,
+        "Stackable adds baseplate pockets so bins can sit on the lid. It needs at least 1 × 1 units."),
+      number("top_thickness", "Extra top thickness (mm)", "Construction", 0, 0, 10, 0.2,
+        "Solid material added above the feet."),
+      number("length", "Grid pitch", "Construction", 42, 20, 100, 0.5, "The Gridfinity standard is 42 mm."),
+    ],
+    file: "gridfinity-klippee-lid.scad",
+    id: "gridfinity-lid",
+    name: "Lids",
+    renderParameters: gridfinityLidParameters,
+    shortName: "Lids",
   },
 ];
 

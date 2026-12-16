@@ -304,7 +304,7 @@ export function ParametricCadEditor({ kind }: { kind: CadEditorKind }) {
           </Button>
         </header>
         <div className="openscad-parameter-scroll">
-          {(model.id === "gridfinity-rebuilt-bin" || model.id === "gridfinity-rebuilt-lite-bin") && (
+          {["gridfinity-rebuilt-bin", "gridfinity-rebuilt-lite-bin", "gridfinity-lid"].includes(model.id) && (
             <BinDimensions
               dimensions={preview.pending || preview.error ? undefined : preview.result?.dimensions}
               pending={preview.pending}

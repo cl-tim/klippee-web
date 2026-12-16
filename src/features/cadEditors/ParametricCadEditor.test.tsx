@@ -142,7 +142,7 @@ describe("focused CAD editors", () => {
     const components = within(screen.getByRole("navigation", { name: "Gridfinity Editor components" }));
 
     expect(components.getAllByRole("button").map((option) => option.getAttribute("aria-label"))).toEqual([
-      "Bins", "Lite Bins", "Baseplates", "Labelled Bins",
+      "Bins", "Lite Bins", "Baseplates", "Lids", "Labelled Bins",
     ]);
     expect(components.getByRole("button", { name: "Bins", exact: true })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("heading", { name: "Bins", exact: true })).toBeInTheDocument();
@@ -305,6 +305,28 @@ describe("focused CAD editors", () => {
       style_hole: 2,
       style_plate: 1,
     });
+  });
+
+  it("renders Gridfinity lids with half-unit feet and a stackable top", async () => {
+    const engine = vi.mocked(runScad);
+    renderWithUi(<ParametricCadEditor kind="gridfinity" />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Lids", exact: true }));
+    fireEvent.change(screen.getByRole("textbox", { name: "X", exact: true }), { target: { value: "2.5" } });
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Top", exact: true }), "Stackable");
+
+    await waitFor(() => expect(engine.mock.calls.at(-1)![0].parameters).toMatchObject({ gridx: 2.5, stackable: true }));
+    const [payload] = engine.mock.calls.at(-1)!;
+    expect(payload.mainFile).toBe("gridfinity-klippee-lid.scad");
+    expect(payload.files.map((file) => file.name)).toEqual(expect.arrayContaining([
+      "gridfinity-klippee-lid.scad", "src/core/base.scad", "src/core/gridfinity-baseplate.scad",
+    ]));
+    expect(payload.parameters).toEqual({
+      gridx: 2.5, gridy: 2, pitch: 42, foot_divisions: [2, 1], stackable: true, top_thickness: 0,
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: "Export STL" }));
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "gridfinity-lid-2.5-2-stackable.stl"));
   });
 
   it("uses the supplied openGrid generator for Lite, Full, and fill-space tiles", async () => {

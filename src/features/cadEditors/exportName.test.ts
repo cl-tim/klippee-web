@@ -9,6 +9,8 @@ it.each([
     "gridfinity-lite-bin-1.5-2-32mm-external-lite-2x2"],
   ["gridfinity-rebuilt-baseplate", { gridx: 0, distancex: 240, enable_magnet: true },
     "gridfinity-baseplate-auto-4-skeletonized-width-240mm-magnets"],
+  ["gridfinity-lid", { gridx: 3, gridy: 1.5 }, "gridfinity-lid-3-1.5-flat"],
+  ["gridfinity-lid", { lid_top: "Stackable", top_thickness: 1.2 }, "gridfinity-lid-2-2-stackable-plus-1.2mm"],
   ["opengrid-full-tile", { Board_Width: 5, Tile_Thickness: 7.5, Stack_Count: 3 },
     "opengrid-tile-5-2-full-7.5mm-stack-3"],
   ["opengrid-fill-space", { Space_Depth: 280, Full_or_Lite: "Full" },

@@ -66,6 +66,12 @@ export function cadExportName(model: CadComponentModel, p: Record<string, Parame
       if (p.style_hole !== "None") parts.push(slug(p.style_hole));
       return parts.join("-");
     }
+    case "gridfinity-lid": {
+      const parts = ["gridfinity-lid", p.gridx, p.gridy, slug(p.lid_top)];
+      if (Number(p.top_thickness) > 0) parts.push(`plus-${p.top_thickness}mm`);
+      if (p.length !== 42) parts.push(`pitch-${p.length}mm`);
+      return parts.join("-");
+    }
     case "opengrid-lite-tile":
     case "opengrid-full-tile":
     case "opengrid-fill-space": {

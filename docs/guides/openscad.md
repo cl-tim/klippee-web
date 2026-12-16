@@ -2,7 +2,7 @@
 
 Klippee includes focused editors for Gridfinity, openGrid, and OpenGrid
 Underware components. Each editor opens with its model library, parameters, 3D
-preview, and STL export in one workspace. Gridfinity Bins, Lite Bins, and
+preview, and STL export in one workspace. Gridfinity Bins, Lite Bins, Lids, and
 Baseplates use patched [Gridfinity Rebuilt in OpenSCAD 2.0.0](https://github.com/kennetek/gridfinity-rebuilt-openscad/releases/tag/2.0.0)
 sources. OpenGrid uses the supplied `openGrid.scad` generator by BlackjackDuck
 (Andy) for David D.’s design. The OpenGrid Underware Editor includes Underware
@@ -49,6 +49,21 @@ Choose **Scooped floor → Both ends** to curve the floor up the front and
 back walls of each compartment. Short compartments use smaller curves to
 keep a flat area in the middle. Bins and Labelled Bins default to **Front**.
 Lite Bins defaults to **None**. Bins and Lite Bins also let you turn scoops off.
+
+### Gridfinity lids
+
+**Lids** generates a lid for a bin with a stacking lip. Set X and Y to the
+bin's size. The underside uses standard Gridfinity feet, so the lid seats in
+the lip the same way a stacked bin does. Lids fit Full and Lite stacking lips,
+but not bins whose stacking lip is set to **None**.
+
+- **Top → Flat** makes a 7 mm lid with a flat top. Print it feet down.
+- **Top → Stackable** adds baseplate pockets on top so other bins can stand on
+  the lid. It needs at least 1 × 1 units. Half-unit edges stay solid.
+- **Extra top thickness** adds solid material above the feet.
+
+For example, `gridfinity-lid-4-4-stackable.stl` is a stackable lid for a
+4 × 4 bin.
 
 ## Advanced OpenSCAD Workspace
 

@@ -5,6 +5,8 @@ import { App } from "./App";
 import { repositoryFilesRevision } from "./repositoryRevision";
 import { fetchState, getAccountStored, jsonResponse, setAccountStored, stubApiRoutes, workspaceTestPrinter } from "./test/appTestUtils";
 import type { ConfigFile } from "./types";
+// Load the lazy workspace route before the restore interaction deadlines start.
+import "./features/workflows/SlicerWorkspaceView";
 
 it.each(["replace", "add"])("reviews, cancels and confirms a single-file %s while retaining unrelated local edits and printer state", async mode => {
   fetchState.user = { id: "u1", displayName: "Owner", avatarUrl: null, providers: [] };

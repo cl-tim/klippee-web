@@ -37,12 +37,10 @@ The documentation is built with MkDocs from the pinned `requirements-docs.txt`. 
 - [UI visual QA](ui-visual-qa.md)
 - [Third-party libraries and version records](../reference/third-party.md)
 
-### Dependency overrides
+### Dependency maintenance
 
-The current npm override replaces Undici `7.30.2` with `7.30.5` for
-Miniflare, Wrangler, and `@cloudflare/workers-utils`. The active overrides are
-in [`package.json`](https://github.com/cl-tim/klippee-web/blob/main/package.json),
-and the resolved Undici, ws, and Minimatch versions are in
-[`package-lock.json`](https://github.com/cl-tim/klippee-web/blob/main/package-lock.json).
-See the [dependency maintenance notes](https://github.com/cl-tim/klippee-web/blob/main/AGENTS.md#npm-overrides)
-for the conditions and checks for removing the override.
+After updating Wrangler or the Cloudflare Vite plugin, run `npm ls undici ws`
+and `npm audit`. Check the versions used by both the Vite plugin and the
+self-hosted app in [`package-lock.json`](https://github.com/cl-tim/klippee-web/blob/main/package-lock.json).
+See the [npm override checks](https://github.com/cl-tim/klippee-web/blob/main/AGENTS.md#npm-overrides)
+when removing an override.

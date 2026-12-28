@@ -190,10 +190,33 @@ include noncommercial terms. See [notices](https://github.com/cl-tim/klippee-web
 ## Publishing a release
 
 Maintainers publish releases by pushing a reviewed `selfhost-v<version>` tag
-after the publication check and `npm run check` pass. The workflow runs its
-checks sequentially, builds the app image, and tests it through Compose before
-pushing it. It authenticates with the repository's `GITHUB_TOKEN` and
-`packages: write`. The image carries source repository and revision labels.
+after the publication check and `npm run check` pass. The workflow builds the
+Linux AMD64 app image and tests both a fresh installation and an upgrade
+before logging in to GHCR or publishing any files.
+
+The upgrade test selects the most recently published `selfhost-v*` GitHub
+release by publication time, including prereleases. It excludes drafts and
+the candidate tag. It checks the previous release's checksum manifest against
+GitHub's digest and verifies the downloaded Compose file, environment template
+and offline image archives. A missing baseline or a failed check stops publication.
+
+Each test starts the previous release in a disposable Compose project on the
+runner. It creates synthetic printer history, a pending draft, a sync token,
+diagnostics, workspace state, packages and Orca profiles. The local workspace
+test uses the newly built image. The OAuth test loads the candidate offline
+archive and checks two existing sessions and account isolation. Both keep the
+existing volume and `.env`, update `KLIPPEE_VERSION`, and use the release
+Compose file without pulling an unpublished tag.
+
+The tests compare stored rows and blob contents, check SQLite integrity and
+the migration ledger, read the data back through the API, and verify that
+new edits survive a restart. Additional columns, tables and migration records
+are supported. If a migration intentionally transforms existing values, update
+the comparison and its regression tests to verify the transformed data.
+
+After the checks pass, the workflow pushes the verified image using the
+repository's `GITHUB_TOKEN` with `packages: write`. The image carries source
+repository and revision labels.
 
 GitHub makes newly created packages private by default. On the first release:
 

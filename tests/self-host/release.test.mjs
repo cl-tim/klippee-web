@@ -92,11 +92,25 @@ test("release workflow checks the app image before publishing", async () => {
     assert.match(build.with.labels, /org\.opencontainers\.image\.revision=/);
   }
   const index = (pattern) => steps.findIndex((step) => pattern.test(step.run ?? ""));
+  const download = index(/self_host_upgrade\.py download/);
   const smoke = index(/self-host-container-smoke\.mjs/);
+  const prepare = index(/self-host-release\.mjs prepare/);
+  const upgrade = index(/self_host_upgrade\.py verify/);
+  const login = steps.findIndex((step) => step.uses?.startsWith("docker/login-action@"));
   const push = index(/docker push/);
   const anonymous = index(/self-host-release\.mjs verify-public/);
   const publish = index(/gh release create/);
-  assert.ok(smoke > steps.indexOf(builds[0]) && push > smoke && anonymous > push && publish > anonymous);
+  assert.ok(download >= 0 && download < upgrade);
+  assert.ok(steps.indexOf(builds[0]) < smoke && smoke < prepare && prepare < upgrade);
+  assert.ok(upgrade < login && login < push && push < anonymous && anonymous < publish);
+  for (const step of [steps[download], steps[upgrade]]) {
+    assert.equal(step.env.RELEASE_TAG, "${{ github.ref_name }}");
+    assert.equal(step.if, undefined);
+    assert.equal(step["continue-on-error"], undefined);
+  }
+  assert.equal(steps[upgrade].env.APP_IMAGE, "${{ steps.images.outputs.app }}");
+  assert.equal(steps[upgrade].env.GH_TOKEN, undefined);
+  assert.match(steps[prepare].run, /docker image save "\$APP_IMAGE"/);
   assert.equal(steps[push].run.trim(), 'docker push "$APP_IMAGE"');
   assert.equal(steps.find((step) => step.uses?.startsWith("docker/login-action@"))?.with.password, "${{ secrets.GITHUB_TOKEN }}");
   const compose = parse(await readFile("compose.yaml", "utf8"));

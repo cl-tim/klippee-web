@@ -39,7 +39,7 @@
     "test:orca": "node scripts/python-env.mjs test-orca",
     "start:self-host": "node scripts/self-host.mjs",
     "publication:check": "node scripts/publication-check.mjs",
-    "test:self-host": "node --test --test-concurrency=1 \"tests/self-host/*.test.mjs\""
+    "test:self-host": "node --test --test-concurrency=1 \"tests/self-host/*.test.mjs\" && node scripts/python-env.mjs test-upgrade"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

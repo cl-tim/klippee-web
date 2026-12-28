@@ -36,7 +36,7 @@ for links to the retained headers and provenance records.
 | UI components and styling | [Mantine](https://mantine.dev/), checked-in [shadcn/ui](https://ui.shadcn.com/) components, [Radix Primitives](https://www.radix-ui.com/primitives), [`cn`](https://github.com/shadcn-ui/cn), [Tailwind CSS](https://tailwindcss.com/), and [Lucide](https://lucide.dev/) icons. [React Aria Components](https://react-aria.adobe.com/) supplies the workspace file tree. |
 | Source and configuration editors | [CodeMirror 6](https://codemirror.net/) and [Lezer](https://lezer.codemirror.net/). |
 | API and storage | [Cloudflare Workers](https://developers.cloudflare.com/workers/) with D1 and R2 bindings, and [Drizzle ORM](https://orm.drizzle.team/) for D1 queries. The Docker distribution uses [Miniflare](https://github.com/cloudflare/workers-sdk/tree/main/packages/miniflare) to run the Worker with local storage. |
-| Development and testing | Node.js, TypeScript, Vite, the Cloudflare Vite plugin, Wrangler, ESLint, Vitest, Testing Library, jsdom, and Playwright. MkDocs builds this site. |
+| Development and testing | Node.js, TypeScript, Vite, the Cloudflare Vite plugin, Cloudflare CLI, Wrangler, ESLint, Vitest, Testing Library, jsdom, and Playwright. MkDocs builds this site. |
 
 ## Version and source records
 

@@ -63,7 +63,6 @@ describe("worker API smoke: auth", () => {
       d1Databases: { DB: "klippee-local-origin-test" },
       modules: true,
       r2Buckets: { BLOBS: "klippee-local-origin-blobs" },
-      scriptPath: "dist/klippee/index.js",
     });
 
     try {
@@ -114,7 +113,6 @@ describe("worker API smoke: auth", () => {
       d1Databases: { DB: "klippee-oauth-pkce-migration-test" },
       modules: true,
       r2Buckets: { BLOBS: "klippee-oauth-pkce-migration-blobs" },
-      scriptPath: "dist/klippee/index.js",
     });
 
     try {
@@ -172,7 +170,6 @@ describe("worker API smoke: auth", () => {
       d1Databases: { DB: "klippee-logout-cleanup-failure-test" },
       modules: true,
       r2Buckets: { BLOBS: "klippee-logout-cleanup-failure-blobs" },
-      scriptPath: "dist/klippee/index.js",
     });
 
     try {
@@ -551,7 +548,6 @@ describe("worker API smoke: auth", () => {
         AUTH_RATE_LIMITER: { namespace_id: "test-oauth", simple: { limit: 2, period: 60 } },
       },
       r2Buckets: { BLOBS: "klippee-oauth-ratelimit-blobs" },
-      scriptPath: "dist/klippee/index.js",
     });
 
     try {
@@ -608,7 +604,6 @@ describe("worker API smoke: auth", () => {
         return new Response("Unexpected outbound request", { status: 500 });
       },
       r2Buckets: { BLOBS: "klippee-session-cap-blobs" },
-      scriptPath: "dist/klippee/index.js",
     });
 
     try {
@@ -739,7 +734,6 @@ describe("worker API smoke: auth", () => {
         return new Response("Unexpected outbound request", { status: 500 });
       },
       r2Buckets: { BLOBS: "klippee-oauth-state-consumption-blobs" },
-      scriptPath: "dist/klippee/index.js",
     });
 
     try {

@@ -36,7 +36,6 @@ describe("worker API smoke: rate-limits", () => {
         },
       },
       r2Buckets: { BLOBS: "klippee-authenticated-upload-ratelimit-blobs" },
-      scriptPath: "dist/klippee/index.js",
     });
 
     try {

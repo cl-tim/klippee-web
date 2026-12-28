@@ -39,7 +39,6 @@ describe("worker API smoke: diagnostics-uploads", () => {
       d1Databases: { DB: "klippee-missing-upload-ratelimit-test" },
       modules: true,
       r2Buckets: { BLOBS: "klippee-missing-upload-ratelimit-blobs" },
-      scriptPath: "dist/klippee/index.js",
     });
 
     try {
@@ -438,7 +437,6 @@ describe("worker API smoke: diagnostics-uploads", () => {
       d1Databases: { DB: "klippee-log-review-disabled-test" },
       modules: true,
       r2Buckets: { BLOBS: "klippee-log-review-disabled-blobs" },
-      scriptPath: "dist/klippee/index.js",
     });
 
     try {

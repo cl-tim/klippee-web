@@ -47,7 +47,16 @@ try {
   assert.match((await request("/cad-runtime/openscad.mjs", { method: "HEAD" })).headers.get("content-type"), /javascript/);
   console.log("ok - Local workspace and browser CAD assets are available from the app image");
   // The release image excludes personal development credentials and deploy config.
-  compose("exec", "-T", "app", "node", "-e", "const fs=require('node:fs'); for(const p of ['.env','.dev.vars','dist/klippee/.dev.vars','dist/klippee/wrangler.json','.git','artifacts']) if(fs.existsSync(p)) process.exit(1)");
+  compose("exec", "-T", "app", "node", "-e", `
+    const fs = require("node:fs");
+    for (const path of [
+      ".env", ".dev.vars", ".git", "artifacts", "cloudflare.config.ts",
+      ".cloudflare/state", ".cloudflare/types", ".cloudflare/output/v1/config.json",
+      ".cloudflare/output/v1/workers/default/worker.config.json",
+    ]) {
+      if (fs.existsSync(path)) throw new Error("Unexpected image file " + path);
+    }
+  `);
   compose("restart", "app");
   compose("up", "--detach", "--no-build", "--pull", "never", "--wait", "--wait-timeout", "120");
   // Docker can briefly retain the old healthy state across a restart. Wait

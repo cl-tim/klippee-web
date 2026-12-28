@@ -633,7 +633,6 @@ export function createWorkerMiniflare(overrides = {}) {
         return new Response(null, { status: 204 });
       },
     },
-    scriptPath: "dist/klippee/index.js",
     // Allows the cron cleanup test to invoke scheduled() via Miniflare's local trigger route.
     unsafeTriggerHandlers: true,
     ...overrides,

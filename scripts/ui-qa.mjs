@@ -287,12 +287,7 @@ assert(
   "Sidebar project links need a shared layout",
 );
 assert(
-  setupDev.includes('"wrangler"') &&
-    setupDev.includes('"d1"') &&
-    setupDev.includes('"migrations"') &&
-    setupDev.includes('"apply"') &&
-    setupDev.includes('"DB"') &&
-    setupDev.includes('"--local"'),
+  setupDev.includes('"scripts/migrate-db.mjs", "--local"'),
   "setup:dev must apply local D1 migrations so localhost testing has a schema",
 );
 

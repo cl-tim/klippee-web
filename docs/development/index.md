@@ -39,7 +39,12 @@ The documentation is built with MkDocs from the pinned `requirements-docs.txt`. 
 
 ### Dependency maintenance
 
-After updating Wrangler or the Cloudflare Vite plugin, run `npm ls undici ws`
+The Vite plugin v2 and `cf` use `cloudflare.config.ts` and local state in
+`.cloudflare/state/`. Run `npm run db:migrate:local` before the first v2 dev
+session. Old `.wrangler/` data remains separate. Run `npm run build` before
+`npm run test:deployment` or `npm run test:self-host`.
+
+After updating Wrangler, cf or the Cloudflare Vite plugin, run `npm ls undici ws`
 and `npm audit`. Check the versions used by both the Vite plugin and the
 self-hosted app in [`package-lock.json`](https://github.com/cl-tim/klippee-web/blob/main/package-lock.json).
 See the [npm override checks](https://github.com/cl-tim/klippee-web/blob/main/AGENTS.md#npm-overrides)

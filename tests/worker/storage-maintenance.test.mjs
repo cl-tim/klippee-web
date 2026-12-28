@@ -38,7 +38,6 @@ describe("worker API smoke: storage-maintenance", () => {
       d1Databases: { DB: "klippee-blob-backfill-test" },
       modules: true,
       r2Buckets: { BLOBS: "klippee-blob-backfill-blobs" },
-      scriptPath: "dist/klippee/index.js",
     });
 
     try {
@@ -235,7 +234,6 @@ describe("worker API smoke: storage-maintenance", () => {
       d1Databases: { DB: "klippee-storage-quota-test" },
       modules: true,
       r2Buckets: { BLOBS: "klippee-storage-quota-blobs" },
-      scriptPath: "dist/klippee/index.js",
     });
 
     try {
@@ -1213,7 +1211,6 @@ describe("worker API smoke: storage-maintenance", () => {
       d1Databases: { DB: "klippee-cron-isolation-test" },
       modules: true,
       r2Buckets: { BLOBS: "klippee-cron-isolation-blobs" },
-      scriptPath: "dist/klippee/index.js",
     });
 
     try {

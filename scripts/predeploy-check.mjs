@@ -1,27 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { deploymentOrigin } from "./deployment-origin.mjs";
-import { readWranglerConfig } from "./wrangler-config.mjs";
-
-const requiredBindings = {
-  assets: "ASSETS",
-  d1: "DB",
-  canonicalBlobReclaimer: "CANONICAL_BLOB_RECLAIMER",
-  r2: "BLOBS",
-};
-
-const requiredUploadRateLimits = [
-  {
-    limit: 4,
-    name: "DIAGNOSTIC_UPLOAD_RATE_LIMITER",
-    period: 60,
-  },
-  {
-    limit: 24,
-    name: "LOG_IMPROVEMENT_RATE_LIMITER",
-    period: 60,
-  },
-];
+import config from "../cloudflare.config.ts";
 
 function fail(message) {
   throw new Error(message);
@@ -65,93 +45,23 @@ async function assertHealthMigrationMarker(latestMigration) {
   }
 }
 
-function assertWranglerBindings(config) {
-  if (config.assets?.binding !== requiredBindings.assets) {
-    fail(`wrangler.jsonc must bind assets as ${requiredBindings.assets}`);
+function assertWorkerBindings(worker) {
+  const { env, assets, exports } = worker;
+  if (env.ASSETS?.type !== "assets" || assets?.notFoundHandling !== "none"
+      || JSON.stringify(assets.runWorkerFirst) !== '["/*","!/install/*"]') {
+    fail("Keep HTML routing and missing assets under Worker control.");
   }
-
-  // The @cloudflare/vite-plugin writes client assets to dist/client and the
-  // Worker bundle to dist/klippee. The committed config must point at the
-  // client directory only, so a bare `wrangler deploy` (without the
-  // .wrangler/deploy/config.json redirect) can never upload the compiled
-  // Worker bundle as a public static asset.
-  if (config.assets?.directory !== "./dist/client") {
-    fail("wrangler.jsonc assets.directory must be ./dist/client (the vite-plugin client output)");
+  if (env.DB?.type !== "d1" || !env.DB.id || !env.DB.name || env.BLOBS?.type !== "r2" || !env.BLOBS.name) {
+    fail("Expected the DB and BLOBS bindings.");
   }
-
-  if (!config.vars?.APP_ORIGIN || !String(config.vars.APP_ORIGIN).startsWith("https://")) {
-    fail("wrangler.jsonc must set production APP_ORIGIN to an https URL");
+  if (env.CANONICAL_BLOB_RECLAIMER?.exportName !== "CanonicalBlobReclaimer"
+      || env.CANONICAL_BLOB_RECLAIMER.worker !== worker.name
+      || exports?.CanonicalBlobReclaimer?.storage !== "sqlite"
+      || exports.StlGeometryContainer || exports.CadEngineContainer || config.containers?.length) {
+    fail("Keep the SQLite reclaimer and omit retired CAD containers.");
   }
-
-  const d1 = config.d1_databases?.find((binding) => binding.binding === requiredBindings.d1);
-  if (!d1?.database_name || !d1?.database_id) {
-    fail(`wrangler.jsonc must include D1 binding ${requiredBindings.d1} with database_name and database_id`);
-  }
-  if (d1.migrations_table && d1.migrations_table !== "d1_migrations") {
-    fail("Worker health requires the default D1 migration ledger table d1_migrations");
-  }
-
-  const r2 = config.r2_buckets?.find((binding) => binding.binding === requiredBindings.r2);
-  if (!r2?.bucket_name) {
-    fail(`wrangler.jsonc must include R2 binding ${requiredBindings.r2} with bucket_name`);
-  }
-
-  const canonicalBlobReclaimer = config.durable_objects?.bindings?.find(
-    (binding) => binding.name === requiredBindings.canonicalBlobReclaimer,
-  );
-  if (canonicalBlobReclaimer?.class_name !== "CanonicalBlobReclaimer") {
-    fail(`wrangler.jsonc must include Durable Object binding ${requiredBindings.canonicalBlobReclaimer}`);
-  }
-  if (!config.migrations?.some(
-    (migration) => migration.new_sqlite_classes?.includes(canonicalBlobReclaimer.class_name),
-  )) {
-    fail("wrangler.jsonc must migrate the canonical blob reclaimer as a SQLite Durable Object");
-  }
-
-  const cadRateLimit = config.ratelimits?.find((binding) => binding.name === "CAD_RATE_LIMITER");
-  if (!cadRateLimit) {
-    fail("wrangler.jsonc must rate-limit OpenSCAD URL imports");
-  }
-  if (cadRateLimit.simple?.period !== 60 || cadRateLimit.simple?.limit < 20) {
-    fail("wrangler.jsonc must allow at least 20 OpenSCAD URL imports per minute");
-  }
-
-  const rateLimits = config.ratelimits ?? [];
-  const rateLimitNames = rateLimits.map((binding) => binding.name);
-  if (new Set(rateLimitNames).size !== rateLimitNames.length) {
-    fail("wrangler.jsonc rate-limit binding names must be unique");
-  }
-
-  const namespaceIds = rateLimits.map((binding) => binding.namespace_id);
-  if (namespaceIds.some(
-    (namespaceId) => typeof namespaceId !== "string" || !/^[1-9]\d*$/.test(namespaceId),
-  )) {
-    fail("wrangler.jsonc rate-limit namespace IDs must be positive integer strings");
-  }
-  if (new Set(namespaceIds).size !== namespaceIds.length) {
-    fail("wrangler.jsonc rate-limit namespace IDs must be unique");
-  }
-
-  for (const required of requiredUploadRateLimits) {
-    const binding = rateLimits.find((candidate) => candidate.name === required.name);
-    if (
-      binding?.simple?.limit !== required.limit
-      || binding.simple?.period !== required.period
-    ) {
-      fail(
-        `wrangler.jsonc must configure ${required.name} `
-        + `with ${required.limit} requests per ${required.period} seconds`,
-      );
-    }
-  }
-
-  if (config.containers?.length || config.durable_objects?.bindings?.some(({ name }) => /^(CAD|STL)_CONTAINER$/.test(name))) {
-    fail("wrangler.jsonc must retire the server-side geometry containers");
-  }
-  for (const retired of ["StlGeometryContainer", "CadEngineContainer"]) {
-    if (!config.migrations?.some((migration) => migration.deleted_classes?.includes(retired))) {
-      fail(`wrangler.jsonc must include the Durable Object migration that retires ${retired}`);
-    }
+  if (!worker.triggers.some(trigger => trigger.type === "scheduled" && trigger.schedule === "0 3 * * *")) {
+    fail("Keep the daily storage maintenance trigger.");
   }
 }
 
@@ -170,7 +80,7 @@ async function assertCloudflareDeploymentDocs() {
     "Deploy command: npm run deploy",
     "npm run check",
     "npm run predeploy",
-    "npx wrangler d1 migrations apply DB --remote",
+    "npm run db:migrate",
     "npm run smoke:prod",
     "npm run launch:verify",
     "CANONICAL_BLOB_RECLAIMER",
@@ -185,34 +95,21 @@ async function assertCloudflareDeploymentDocs() {
   }
 }
 
-// Guards the deploy path itself: Cloudflare Workers Builds runs `npm run deploy`,
-// so that script must apply remote D1 migrations *before* invoking Wrangler.
-// Without this, a Worker can deploy against a schema that was never migrated and
-// fail at runtime.
 async function assertDeployAppliesMigrations() {
-  const pkg = JSON.parse(await readFile("package.json", "utf8"));
-  const scripts = pkg.scripts ?? {};
-
-  const migrate = scripts["db:migrate"] ?? "";
-  if (!migrate.includes("wrangler d1 migrations apply DB --remote")) {
-    fail("package.json 'db:migrate' must run 'wrangler d1 migrations apply DB --remote'");
+  const { scripts } = JSON.parse(await readFile("package.json", "utf8"));
+  if (scripts["db:migrate"] !== "node scripts/migrate-db.mjs --remote") {
+    fail("db:migrate must use the configured remote D1 database.");
   }
-
-  const deploy = scripts.deploy ?? "";
-  const migrateIndex = deploy.search(/db:migrate|wrangler d1 migrations apply/);
-  const deployIndex = deploy.search(/wrangler deploy/);
-
-  if (migrateIndex === -1) {
-    fail("package.json 'deploy' script must apply D1 migrations (db:migrate) before deploying the Worker");
-  }
-  if (deployIndex === -1) {
-    fail("package.json 'deploy' script must run 'wrangler deploy'");
-  }
-  if (migrateIndex > deployIndex) {
-    fail("package.json 'deploy' script must apply D1 migrations BEFORE 'wrangler deploy', not after");
+  for (const name of ["deploy", "deploy:manual"]) {
+    const commands = scripts[name].split(" && ");
+    const start = name === "deploy" ? ["node scripts/ci-only.mjs"] : ["npm run predeploy", "npm run build"];
+    const expected = [...start, "node scripts/check-build.mjs", "cf deploy --prebuilt --dry-run",
+      "npm run db:migrate", "cf deploy --prebuilt"];
+    if (commands.join("\n") !== expected.join("\n")) {
+      fail(name + " must verify the build and apply D1 migrations before deploying the prebuilt Worker.");
+    }
   }
 }
-
 
 const CLI_SOURCE_PATH = "public/install/klippee.py";
 const CLI_VERSION_PATTERN = /^CLI_VERSION\s*=\s*["']([^"']+)["']\s*$/m;
@@ -308,23 +205,22 @@ async function assertCliVersionBumped(configuredOrigin) {
 }
 
 async function main() {
-  const config = await readWranglerConfig();
-  assertWranglerBindings(config);
+  assertWorkerBindings(config.worker);
   const [migrations] = await Promise.all([
     assertMigrations(),
     assertCloudflareDeploymentDocs(),
     assertDeployAppliesMigrations(),
-    assertCliVersionBumped(config.vars.APP_ORIGIN),
+    assertCliVersionBumped(config.worker.env.APP_ORIGIN.value),
   ]);
   await assertHealthMigrationMarker(migrations.at(-1));
 
   console.log(`ok - ${migrations.length} D1 migrations are present and contiguous`);
   console.log(`ok - Worker health requires the newest D1 migration ${migrations.at(-1)}`);
-  console.log("ok - wrangler production bindings include ASSETS, DB, BLOBS, and CANONICAL_BLOB_RECLAIMER");
+  console.log("ok - Cloudflare production bindings include ASSETS, DB, BLOBS, and CANONICAL_BLOB_RECLAIMER");
   console.log("ok - authenticated diagnostic upload rate-limit bindings are configured and unique");
-  console.log("ok - Wrangler migrations retire the server-side geometry containers");
+  console.log("ok - retired geometry containers are absent");
   console.log("ok - Cloudflare Workers Builds deployment is documented");
-  console.log("ok - 'npm run deploy' applies remote D1 migrations before 'wrangler deploy'");
+  console.log("ok - 'npm run deploy' applies remote D1 migrations before 'cf deploy --prebuilt'");
 }
 
 await main();

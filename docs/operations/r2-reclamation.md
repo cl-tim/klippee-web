@@ -36,7 +36,7 @@ Generate a dedicated high-entropy value that is not reused for sessions, OAuth,
 or log review, then configure the Worker:
 
 ```bash
-npx wrangler secret put STORAGE_MAINTENANCE_TOKEN
+npx cf workers secrets update STORAGE_MAINTENANCE_TOKEN --worker klippee
 ```
 
 Set the same value only in the operator shell as

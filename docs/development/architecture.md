@@ -289,7 +289,7 @@ workspace and pauses sync for conflict review. The legacy `restore-file` API,
 which creates an immutable version, is not used by this draft workflow.
 
 The SQL files in `migrations/` remain authoritative for the complete schema,
-constraints and indexes. Wrangler continues applying the existing migration
+constraints and indexes. The Cloudflare CLI applies the existing migration
 history. The query models are not a migration-generation schema;
 do not use them with `drizzle-kit push` or to regenerate the database. This
 adoption requires no schema or data migration. Worker integration tests compare

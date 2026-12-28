@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
+import { clientAssets, workerOutput } from "../../scripts/worker-output.mjs";
 import { test } from "node:test";
 import { createWorkerMiniflare } from "./helpers.mjs";
 
@@ -38,20 +39,19 @@ test("built Worker keeps production HTML policy even on localhost with local aut
 });
 
 test("caches versioned assets and keeps app navigation and missing assets fresh", async () => {
-  const client = new URL("../../dist/client/", import.meta.url);
-  const { assets } = JSON.parse(await readFile(new URL("../../dist/klippee/wrangler.json", import.meta.url), "utf8"));
+  const { assets } = JSON.parse(await readFile(resolve(workerOutput, "worker.config.json"), "utf8"));
   const runtimeVersion = (await readFile(new URL("../../artifacts/browser-cad/runtime-version.txt", import.meta.url), "utf8")).trim();
-  const [entry] = (await readdir(new URL("assets/", client))).filter((file) => /^index-[\w-]+\.js$/.test(file));
-  const scadWorker = (await readdir(new URL("workers/", client))).find((file) => file.startsWith("openScad.worker-"));
+  const [entry] = (await readdir(resolve(clientAssets, "assets"))).filter((file) => /^index-[\w-]+\.js$/.test(file));
+  const scadWorker = (await readdir(resolve(clientAssets, "workers"))).find((file) => file.startsWith("openScad.worker-"));
   assert.ok(entry && scadWorker);
 
   const worker = createWorkerMiniflare({
     assets: {
-      directory: fileURLToPath(client),
+      directory: resolve(clientAssets),
       binding: "ASSETS",
-      run_worker_first: assets.run_worker_first,
+      run_worker_first: assets.runWorkerFirst,
       routerConfig: { has_user_worker: true },
-      assetConfig: { not_found_handling: assets.not_found_handling },
+      assetConfig: { not_found_handling: assets.notFoundHandling },
     },
   });
   const head = (path) => worker.dispatchFetch("https://klippee.test" + path, { method: "HEAD" });

@@ -7,17 +7,17 @@ Read the [README](README.md) for a project summary and install links, and use [`
 Klippee is a Vite/React and Cloudflare Worker project with browser CAD.
 
 - Frontend: `src/`, Vite, React, TypeScript.
-- Worker API: `worker/index.ts`, Cloudflare D1/R2 bindings, static assets from
-  `dist/client` (the `@cloudflare/vite-plugin` build also writes the Worker
-  bundle and a generated deploy config to `dist/klippee`; see
-  `docs/operations/deployment.md` section 9).
+- Worker API: `worker/index.ts`, Cloudflare D1/R2 bindings, Vite plugin v2
+  Build Output in `.cloudflare/output/v1/workers/default/` (only `assets/` is
+  public). Miniflare runs `bundle/index.js`. See
+  `docs/operations/deployment.md` section 9.
 - CAD: `src/features/cad/` runs OpenSCAD and build123d/OpenCascade in browser workers. The Python geometry modules and native tests live in `server/`. See [CAD development](docs/guides/openscad.md#local-development) for runtime assets and CSP.
 - Smoke and guardrail tests live in `tests/` and `scripts/`: Worker API smoke
   tests in `tests/worker/*.test.mjs`, CLI tests in `tests/cli/*.test.mjs`
   (both run with `node --test`); Python geometry tests live in `server/tests/`.
 - TypeScript is a three-project build: `tsconfig.app.json` (src),
   `tsconfig.node.json` (config files), and `tsconfig.worker.json` (worker/
-  against the generated `worker-configuration.d.ts`). `tsc -b` from
+  against the generated `.cloudflare/types/index.d.ts`). `tsc -b` from
   `npm run build` checks all three.
 - `react-aria-components` is used only for the workspace file-browser Tree
   (`src/features/workflows/components/`). That is by design — do not spread it
@@ -39,7 +39,7 @@ npm run check
 
 Run `npm run dev` to use the CAD tools locally.
 
-When using Wrangler locally, copy `.dev.vars.example` to `.dev.vars`; never commit `.dev.vars`.
+When using the Cloudflare plugin locally, copy `.dev.vars.example` to `.dev.vars`; never commit `.dev.vars`.
 
 Prefer `npm run setup:dev` for fresh clones. It creates a repo-local Python `.venv`, copies `.dev.vars.example` when needed, installs CAD dependencies, and applies local D1 migrations.
 

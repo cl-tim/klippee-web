@@ -1,3 +1,4 @@
+import { clientAssets, workerBundle } from "./worker-output.mjs";
 import { createServer } from "node:http";
 import { mkdir, readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -92,7 +93,7 @@ export async function startSelfHost(config, { root = resolve("."), maintenanceIn
     inspectorHost: "127.0.0.1",
     compatibilityDate: "2026-05-12",
     modules: true,
-    scriptPath: resolve(root, "dist/klippee/index.js"),
+    scriptPath: resolve(root, workerBundle),
     bindings: config.bindings,
     resourcePersistencePath: config.dataDirectory,
     telemetry: { enabled: false },
@@ -100,7 +101,7 @@ export async function startSelfHost(config, { root = resolve("."), maintenanceIn
     unsafeLocalExplorer: false,
     cf: false,
     assets: {
-      directory: resolve(root, "dist/client"),
+      directory: resolve(root, clientAssets),
       binding: "ASSETS",
       run_worker_first: true,
       routerConfig: { has_user_worker: true },

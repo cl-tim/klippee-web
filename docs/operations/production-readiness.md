@@ -26,8 +26,8 @@ Deploy command: npm run deploy
 ```
 
 The npm `predeploy` lifecycle runs the local guard before deployment.
-`npm run deploy` then runs `npx wrangler d1 migrations apply DB --remote`
-before `wrangler deploy`, so no separate migration step is required. Use
+`npm run deploy` then runs `npm run db:migrate`
+before `cf deploy --prebuilt`, so no separate migration step is required. Use
 `npm run deploy:manual` only as a fallback when Cloudflare Workers Builds
 cannot perform the deployment.
 

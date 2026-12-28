@@ -41,7 +41,6 @@ describe("worker API smoke: misc", () => {
       d1Databases: { DB: "klippee-health-schema-test" },
       modules: true,
       r2Buckets: { BLOBS: "klippee-health-schema-blobs" },
-      scriptPath: "dist/klippee/index.js",
     });
 
     try {
@@ -122,7 +121,6 @@ describe("worker API smoke: misc", () => {
         });
       },
       r2Buckets: { BLOBS: "klippee-scad-import-blobs" },
-      scriptPath: "dist/klippee/index.js",
     });
 
     try {
@@ -177,7 +175,6 @@ describe("worker API smoke: misc", () => {
         return new Response("Unexpected outbound request", { status: 500 });
       },
       r2Buckets: { BLOBS: "klippee-scad-project-import-blobs" },
-      scriptPath: "dist/klippee/index.js",
     });
 
     try {

@@ -9,7 +9,6 @@ const venvPython =
   process.platform === "win32"
     ? join(venvDir, "Scripts", "python.exe")
     : join(venvDir, "bin", "python");
-const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
@@ -65,6 +64,6 @@ if (!existsSync(venvPython)) {
 
 run(venvPython, ["-m", "pip", "install", "--upgrade", "pip"]);
 run(venvPython, ["-m", "pip", "install", "-r", "server/cad-requirements.txt"]);
-run(npmCommand, ["exec", "--", "wrangler", "d1", "migrations", "apply", "DB", "--local"]);
+run(process.execPath, ["scripts/migrate-db.mjs", "--local"]);
 
 console.log("development environment is ready");

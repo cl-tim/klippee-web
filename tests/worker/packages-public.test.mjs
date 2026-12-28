@@ -2222,7 +2222,6 @@ describe("worker API smoke: packages-public", () => {
         PACKAGE_RATE_LIMITER: { namespace_id: "test-pkg", simple: { limit: 3, period: 60 } },
       },
       r2Buckets: { BLOBS: "klippee-ratelimit-blobs" },
-      scriptPath: "dist/klippee/index.js",
     });
 
     try {

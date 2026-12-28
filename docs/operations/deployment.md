@@ -18,8 +18,7 @@ HTML routes run through the Worker to receive a fresh Content Security Policy
 script nonce on every response. Cloudflare copies this nonce onto its injected
 JavaScript Detections scripts; arbitrary inline scripts remain blocked. HTML
 responses use `Cache-Control: no-store` so nonces are not reused. Keep HTML
-routes in `assets.run_worker_first`; `/assets/*` and `/install/*` remain direct
-static downloads. The static and Worker policies both allow only the specific
+routes in `worker.assets.runWorkerFirst`. Only `/install/*` bypasses the Worker. The static and Worker policies both allow only the specific
 Cloudflare Web Analytics beacon URL in addition to same-origin scripts. The
 automatically injected beacon reports to the same-origin `/cdn-cgi/rum`, so
 `connect-src 'self'` remains sufficient.
@@ -63,7 +62,7 @@ Optional:
 https://www.klippee.example.com -> https://klippee.example.com
 ```
 
-## 2. Install and Authenticate Wrangler
+## 2. Install and Authenticate the Cloudflare CLI
 
 Use Node.js 26, the default in `.node-version`. Node.js 24.15 or later in
 the 24.x series is also supported.
@@ -77,7 +76,7 @@ npm install
 Log in to Cloudflare:
 
 ```bash
-npx wrangler login
+npx cf login
 ```
 
 Confirm the local app is healthy:
@@ -96,11 +95,12 @@ The Chromium installation is needed once for the development startup check.
 Create the production database:
 
 ```bash
-npx wrangler d1 create klippee-example-db
+npx cf d1 create --name my-klippee-db
 ```
 
-Record the returned database ID. The all-zero ID in `wrangler.jsonc` is a
-placeholder for local builds. Replace it before deploying.
+Record the returned database ID. The D1 UUID in `cloudflare.config.ts` is a
+placeholder for local builds. Set the real ID in `defaults.d1_databases` or
+the protected build variable in section 9. Leave `localDatabaseId` unchanged.
 
 Initial binding name:
 
@@ -113,7 +113,7 @@ DB
 Create the production blob bucket:
 
 ```bash
-npx wrangler r2 bucket create klippee-example-blobs
+npx cf r2 buckets create --name my-klippee-blobs
 ```
 
 Initial binding name:
@@ -146,11 +146,8 @@ operator apply; legacy v1 data remains report-only.
 
 ## 4. Add Worker Configuration
 
-The committed `wrangler.jsonc` is the authoritative source configuration.
-It serves `/api/*` through the Worker, serves the frontend through the static
-asset pipeline, and declares every stateful or protective binding. Note that
-what Wrangler actually deploys is the build output config generated from it by
-the Cloudflare Vite plugin (see the deploy-config redirect in section 9):
+The Cloudflare Vite plugin v2 reads `cloudflare.config.ts`. The Worker serves
+the application shell and API, and uses the following bindings.
 
 | Binding | Purpose |
 | --- | --- |
@@ -164,16 +161,15 @@ the Cloudflare Vite plugin (see the deploy-config redirect in section 9):
 | `DIAGNOSTIC_UPLOAD_RATE_LIMITER` | Four authenticated printer uploads per printer per 60 seconds |
 | `LOG_IMPROVEMENT_RATE_LIMITER` | Twenty-four improvement submissions per user per 60 seconds |
 
-The rate-limit namespace IDs in `wrangler.jsonc` are examples. Assign a
+The rate-limit namespace IDs in `cloudflare.config.ts` are examples. Assign a
 different positive integer string to each binding using IDs that are unused in
 your Cloudflare account. The predeploy check verifies uniqueness in this file.
-Wrangler creates the bindings from
-`wrangler.jsonc` as part of the normal `npm run deploy` path.
+The Cloudflare CLI applies these bindings during deployment.
 
 The Vite Cloudflare integration simulates these bindings from the same config
 for local development. Before deploying, set `APP_ORIGIN` to your HTTPS origin
 and replace the D1 database name and ID, the R2 bucket name, and the rate-limit
-namespace IDs in `wrangler.jsonc` with your own. Standalone Miniflare tests use
+namespace IDs in `cloudflare.config.ts` with your own. Standalone Miniflare tests use
 separate test namespaces. Run `npm run predeploy`
 after any binding change; the check rejects missing, duplicated, or drifted
 upload limits before deployment.
@@ -183,13 +179,13 @@ upload limits before deployment.
 Set production secrets once the Worker API uses authentication:
 
 ```bash
-npx wrangler secret put SESSION_SECRET
-npx wrangler secret put GITHUB_CLIENT_ID
-npx wrangler secret put GITHUB_CLIENT_SECRET
-npx wrangler secret put DISCORD_CLIENT_ID
-npx wrangler secret put DISCORD_CLIENT_SECRET
-npx wrangler secret put LOG_IMPROVEMENT_REVIEW_TOKEN
-npx wrangler secret put STORAGE_MAINTENANCE_TOKEN
+npx cf workers secrets update SESSION_SECRET --worker klippee
+npx cf workers secrets update GITHUB_CLIENT_ID --worker klippee
+npx cf workers secrets update GITHUB_CLIENT_SECRET --worker klippee
+npx cf workers secrets update DISCORD_CLIENT_ID --worker klippee
+npx cf workers secrets update DISCORD_CLIENT_SECRET --worker klippee
+npx cf workers secrets update LOG_IMPROVEMENT_REVIEW_TOKEN --worker klippee
+npx cf workers secrets update STORAGE_MAINTENANCE_TOKEN --worker klippee
 ```
 
 Local development can use `.dev.vars`, which must not be committed:
@@ -288,23 +284,23 @@ Migrations live in `migrations/` as numbered, gap-free `NNNN_name.sql` files
 (`npm run predeploy` enforces the sequence). Create a new migration with:
 
 ```bash
-npx wrangler d1 migrations create DB short_description
+npx cf d1 migrations create short_description
 ```
 
 Apply locally:
 
 ```bash
-npx wrangler d1 migrations apply DB --local
+npm run db:migrate:local
 ```
 
 Cloudflare Workers Builds runs `npm run deploy`, which applies
-`npx wrangler d1 migrations apply DB --remote` before `wrangler deploy`. No
+`npm run db:migrate` before `cf deploy --prebuilt`. No
 separate migration command is needed during a normal deployment. To apply
 migrations without deploying the Worker, for example for an intentional
 schema-only operation:
 
 ```bash
-npx wrangler d1 migrations apply DB --remote
+npm run db:migrate
 ```
 
 Because migrations run before the new Worker is deployed, destructive column
@@ -355,8 +351,8 @@ npm run predeploy
 ```
 
 This verifies that migration files are present and ordered without gaps, the
-health marker matches the newest migration, and `wrangler.jsonc` still declares
-the required production bindings and retires the former CAD container class.
+health marker matches the newest migration, and `cloudflare.config.ts` still declares
+the required production bindings and omits the retired CAD container classes.
 
 ## 9. Cloudflare Git Deployment
 
@@ -375,8 +371,10 @@ To keep deployment settings outside Git, set `KLIPPEE_WRANGLER_OVERRIDES`
 as a protected build variable and use `npm run build:cloudflare` as the build
 command. Set the variable to a JSON object with your HTTPS `vars.APP_ORIGIN`,
 the `d1_databases` entry for `DB`, and the `r2_buckets` entry for `BLOBS`.
-The arrays replace the corresponding arrays in `wrangler.jsonc`. You can also
-provide `ratelimits`, `placement`, and `observability` for your environment.
+The same variable must be available during build and deploy. Its original
+JSON format is preserved. Optional `ratelimits` must include all five limiters
+with distinct `namespace_id` values. You can also provide `placement` and
+`observability`. Use the existing resource IDs for an upgrade.
 
 ```json
 {
@@ -390,41 +388,32 @@ provide `ratelimits`, `placement`, and `observability` for your environment.
 }
 ```
 
-The command writes a Git-ignored `wrangler.json` that takes precedence over
-the template during build, predeploy checks, and D1 migrations. The deploy
-command checks the bundled bindings before running migrations. Use this in an
-isolated build checkout. For an existing Worker, reference its existing D1
-database and R2 bucket. Set OAuth and session credentials as runtime secrets on
-that Worker. Keep production build settings available only to a trusted branch.
+The configuration reads the protected variable directly. No intermediate
+Wrangler file is needed. Limit access to a trusted branch and keep runtime
+secrets on the Worker. The deploy scripts reject the example target.
 
-The npm `predeploy` lifecycle runs `npm run predeploy` automatically before the
-deploy script. The deploy script then verifies it is running in CI, applies D1
-migrations, and invokes Wrangler. Plain `npm run deploy` refuses to run when
-neither `WORKERS_CI` nor `CI` is set (see `scripts/ci-only.mjs`): run locally
-it would migrate production and ship a possibly stale local `dist/`.
+### Build and deploy with the Cloudflare CLI
 
-### The Vite plugin deploy-config redirect
+`npm run build` prepares CAD and printer downloads, generates the runtime
+declarations with `cf workers types` before TypeScript checks, then runs Vite.
+The plugin writes `.cloudflare/output/v1/`. Under `workers/default/` only
+`assets/` is public. The Worker entry is `bundle/index.js` and the resolved
+settings are in `worker.config.json`. Docker copies only the assets and the
+entry module from this output. Keep `.cloudflare/` out of source control.
 
-`npm run build` runs `tsc -b && vite build` with `@cloudflare/vite-plugin`.
-The plugin writes:
+`npm run deploy` runs the predeploy guard and requires CI. It compares
+the production build with the current target, runs `cf deploy --prebuilt --dry-run`,
+applies the SQL migrations by database UUID and calls `cf deploy --prebuilt`.
+The Cloudflare CLI and Wrangler share the existing `d1_migrations` ledger. To validate the artifact
+without updating Cloudflare, run only the dry run after building.
 
-- `dist/client/` — the built frontend assets
-- `dist/klippee/index.js` — the bundled Worker
-- `dist/klippee/wrangler.json` — a generated, resolved copy of
-  `wrangler.jsonc` whose `main`, `assets.directory` (`../client`), and D1
-  `migrations_dir` point into the build output
-- `.wrangler/deploy/config.json` — a redirect file telling Wrangler to use
-  `dist/klippee/wrangler.json` instead of the committed `wrangler.jsonc`
-
-When `npm run deploy` runs `wrangler deploy`, Wrangler follows that redirect,
-so the deployed Worker and assets always come from the build output. The
-committed `wrangler.jsonc` therefore stays the human-edited source of truth
-for bindings, while `assets.directory` in it (`./dist/client`) is kept aligned
-with the real client output — `npm run predeploy` enforces this — so a bare
-`wrangler deploy` without the redirect can never upload the Worker bundle as a
-public static asset. If a Wrangler or Vite plugin major changes this redirect
-mechanism, the build or the predeploy check should fail loudly rather than
-deploy the wrong asset tree.
+For the first deployment with v2, check the existing Worker name, resources,
+custom domain, secrets and rate-limit namespaces. Confirm that the old
+Wrangler migrations through v5 have already retired the CAD and STL classes.
+The only live Durable Object export is `CanonicalBlobReclaimer` with SQLite
+storage. Complete any outstanding retirements with the preceding release
+before switching. See the [Cloudflare migration reference](https://developers.cloudflare.com/cf/wrangler/reference/)
+and [Vite plugin upgrade guide](https://developers.cloudflare.com/workers/vite-plugin/v2-beta/).
 
 Before pushing to your deployment branch, run locally:
 
@@ -442,7 +431,7 @@ npm run deploy:manual
 
 Set `KLIPPEE_BASE_URL` to your own deployed origin before running smoke or
 launch checks. The predeploy CLI version check reads `APP_ORIGIN` from
-`wrangler.jsonc` unless you set `KLIPPEE_BASE_URL`.
+`cloudflare.config.ts` unless you set `KLIPPEE_BASE_URL`.
 
 `npm run launch:verify` checks browser CAD assets and requires at least one
 renderable public package. Run it after Cloudflare publishes a launch change.
@@ -513,9 +502,9 @@ retain its old authorization context.
 
 If deployment fails:
 
-1. Check whether the failure happened before or after `wrangler deploy`.
+1. Check whether the failure happened before or after `cf deploy --prebuilt`.
 2. If migrations failed, stop and fix the migration before retrying deploy.
-3. If Wrangler reports a missing binding or permission, update the Cloudflare
+3. If the Cloudflare CLI reports a missing binding or permission, update the Cloudflare
    build token or resource binding, then trigger a fresh deployment from a new
    commit.
 4. If the Worker deployed but smoke checks fail, fix forward, run the local
@@ -541,7 +530,7 @@ Before pushing to your deployment branch, verify:
 - Cloudflare Workers Builds uses your deployment branch, `npm run build`, and `npm run deploy`.
 - D1 migrations will be applied automatically by `npm run deploy` before the
   Worker is updated. No separate migration step is needed.
-- `wrangler.jsonc` still includes `DB`, `BLOBS`, `ASSETS`, and
+- `cloudflare.config.ts` still includes `DB`, `BLOBS`, `ASSETS`, and
   `CANONICAL_BLOB_RECLAIMER`.
 - Cloudflare build token permissions cover Workers Scripts, D1, and R2.
 - OAuth secrets are configured and callback URLs match your `APP_ORIGIN`.
@@ -552,8 +541,8 @@ Before pushing to your deployment branch, verify:
   `docs/operations/r2-reclamation.md` before any reclamation apply.
 - Post-deploy smoke checks pass against `https://klippee.example.com`.
 - Launch releases pass `npm run launch:verify` against `https://klippee.example.com`.
-- The deployment applies the Durable Object migration that retires the old CAD
-  container and serves the browser CAD runtime from `/cad-runtime/`.
+- The deployment preserves the SQLite reclaimer, omits retired containers
+  and serves the browser CAD runtime from `/cad-runtime/`.
 
 ## Sources
 

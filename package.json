@@ -47,7 +47,7 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.5",
     "@lezer/highlight": "^1.2.5",
-    "@mantine/core": "^9.9.1",
+    "@mantine/core": "^9.9.2",
     "@mantine/hooks": "^9.9.1",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.108.9",

@@ -14,9 +14,7 @@
     "packaging",
     "pillow",
     "numpy",
-    "scikit-learn",
     "scipy",
-    "sympy",
     "ipython",
     "fonttools",
     "pyparsing",
@@ -25,9 +23,9 @@
   "pythonWheels": [
     {
       "name": "build123d",
-      "file": "build123d-0.13.0-py3-none-any.whl",
-      "url": "https://files.pythonhosted.org/packages/16/a2/da58cdab8a6978376d66c909b06f4a1c9aafbd23163540741c75a51b675e/build123d-0.13.0-py3-none-any.whl",
-      "sha256": "177f114e5f0514054189134346d386c7004048f8e58430b9b84b74a04fbc94fe"
+      "file": "build123d-0.14.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/b6/54/7fe391c5e36fb89b672cbda86694595d29d95d7e0e9d11b10d2f599f5a3a/build123d-0.14.0-py3-none-any.whl",
+      "sha256": "d1707697e439dc0479e435caf44c1898dbaa435c896f063e13c4aad09e87edd6"
     },
     {
       "name": "threejs-materials",

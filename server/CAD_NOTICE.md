@@ -21,7 +21,7 @@ assets from the versioned `/cad-runtime/v-<digest>/` directory.
   separate Python packages under their respective licenses.
   [Pyodide source and build](https://github.com/pyodide/pyodide).
 - build123d and the upstream CadQuery OCP bindings are licensed under Apache-2.0.
-  [build123d source](https://github.com/gumyr/build123d/tree/v0.13.0)
+  [build123d source](https://github.com/build123d/build123d/tree/v0.14.0)
   and [CadQuery OCP source](https://github.com/CadQuery/OCP).
 - OCP.wasm provides the `cadquery-ocp-novtk-OCP.wasm` and `lib3mf-OCP.wasm`
   wheels. The build project is MIT-licensed. Its wheels contain upstream

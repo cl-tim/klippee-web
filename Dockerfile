@@ -1,5 +1,11 @@
-FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS build
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS base
 WORKDIR /app
+# Both cf workers types and the self-hosted runtime start workerd.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+FROM base AS build
 COPY package.json package-lock.json ./
 RUN npm ci
 # Explicit source allowlist: local credentials, printer captures and artifacts
@@ -14,16 +20,12 @@ COPY scripts/build-orca-plugin.mjs scripts/build-printer-cli.mjs scripts/prepare
 COPY server/browser_cad.py server/build123d_runner.py server/cad_geometry.py server/gridfinity_layout.py server/gridfinity_runner.py server/scad_to_build123d.py ./server/
 RUN npm run build && npm prune --omit=dev --offline --no-audit
 
-FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
+FROM base
 ENV NODE_ENV=production PORT=8080 KLIPPEE_DATA_DIR=/data
-WORKDIR /app
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/.cloudflare/output/v1/workers/default/assets ./.cloudflare/output/v1/workers/default/assets
 COPY --from=build --chown=node:node /app/.cloudflare/output/v1/workers/default/bundle/index.js ./.cloudflare/output/v1/workers/default/bundle/index.js
-COPY --chown=node:node scripts/self-host.mjs scripts/worker-output.mjs ./scripts/self-host.mjs
+COPY --chown=node:node scripts/self-host.mjs scripts/worker-output.mjs ./scripts/
 COPY --chown=node:node migrations ./migrations
 COPY LICENSE NOTICE.md package.json ./
 COPY server/CAD_NOTICE.md ./server/CAD_NOTICE.md
